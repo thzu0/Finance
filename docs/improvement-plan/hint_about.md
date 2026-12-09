@@ -1,0 +1,1 @@
+///todos : make a better setting for that and public in the bazar and myket make payment option for that so they can do this to use the app for their personal finance
