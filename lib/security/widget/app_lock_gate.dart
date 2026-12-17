@@ -2,6 +2,38 @@ import 'package:finance/Screen/pages/pin_screen.dart';
 import 'package:finance/database/data_reset.dart';
 import 'package:finance/security/service/pin_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// وقتی برنامه قفل است، دکمه‌ی Back نباید به صفحه‌های پشت قفل برسد.
+/// باید قبل از runApp ثبت شود تا زودتر از Navigator اصلی خبردار شود.
+class LockBackGuard with WidgetsBindingObserver {
+  LockBackGuard._();
+
+  static final LockBackGuard _instance = LockBackGuard._();
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+
+  static bool locked = false;
+
+  static void register() {
+    WidgetsBinding.instance.addObserver(_instance);
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (!locked) return false;
+
+    final navigator = navigatorKey.currentState;
+
+    if (navigator != null && navigator.canPop()) {
+      navigator.pop(); // بستن دیالوگ روی صفحه‌ی قفل
+    } else {
+      await SystemNavigator.pop(); // خروج از برنامه
+    }
+
+    return true;
+  }
+}
 
 class AppLockGate extends StatefulWidget {
   final Widget child;
@@ -25,14 +57,17 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-
     WidgetsBinding.instance.addObserver(this);
-
     _initializeSecurity();
   }
 
-  /// ابتدا Secure Storage بارگذاری می‌شود،
-  /// سپس وضعیت قفل برنامه مشخص می‌شود.
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    LockBackGuard.locked = false;
+    super.dispose();
+  }
+
   Future<void> _initializeSecurity() async {
     try {
       await PinService.initialize();
@@ -45,7 +80,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
         _initFailed = false;
       });
     } catch (e, stackTrace) {
-      debugPrint('Security initialization failed: $e');
+      debugPrint('Security initialization failed: ${e.runtimeType}');
       debugPrintStack(stackTrace: stackTrace);
 
       if (!mounted) return;
@@ -57,7 +92,6 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     }
   }
 
-  /// تلاش مجدد برای بارگذاری اطلاعات امنیتی
   Future<void> _retryInitialization() async {
     setState(() {
       _initFailed = false;
@@ -68,14 +102,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   }
 
   @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // تا قبل از آماده شدن امنیت، lifecycle بررسی نمی‌شود.
     if (!_ready || _locked) return;
 
     switch (state) {
@@ -89,16 +116,11 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
         final pausedAt = _pausedAt;
         _pausedAt = null;
 
-        if (pausedAt == null) return;
+        if (pausedAt == null || !PinService.isEnabled) return;
 
-        if (!PinService.isEnabled) return;
-
-        final awayDuration = DateTime.now().difference(pausedAt);
-
-        if (awayDuration >= _grace) {
-          setState(() {
-            _locked = true;
-          });
+        if (DateTime.now().difference(pausedAt) >= _grace) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() => _locked = true);
         }
         break;
 
@@ -107,7 +129,6 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     }
   }
 
-  /// باز شدن قفل پس از احراز هویت موفق
   void _onUnlock() {
     if (!mounted) return;
 
@@ -119,22 +140,23 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
   /// پاک‌سازی داده‌ها در صورت فراموشی PIN
   Future<void> _onForgot() async {
-    await clearAllData();
+    try {
+      await clearAllData();
+      await PinService.disable();
+    } catch (e, stackTrace) {
+      // پاک‌سازی ناقص بود؛ برنامه قفل می‌ماند.
+      debugPrint('Reset failed: ${e.runtimeType}');
+      debugPrintStack(stackTrace: stackTrace);
+      return;
+    }
 
-    await PinService.disable();
-
-    if (!mounted) return;
-
-    setState(() {
-      _locked = false;
-      _pausedAt = null;
-    });
+    _onUnlock();
   }
 
   @override
   Widget build(BuildContext context) {
-    // تا زمان بررسی Secure Storage،
-    // محتوای اصلی برنامه نمایش داده نمی‌شود.
+    LockBackGuard.locked = _ready && _locked;
+
     if (!_ready && !_initFailed) {
       return const Scaffold(
         backgroundColor: Color(0xFF0E1B3D),
@@ -142,8 +164,6 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       );
     }
 
-    // در صورت خطای Secure Storage،
-    // دسترسی به برنامه مسدود می‌ماند.
     if (_initFailed) {
       return Scaffold(
         backgroundColor: const Color(0xFF0E1B3D),
@@ -174,17 +194,26 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
     return Stack(
       children: [
-        widget.child,
-
+        // پشت قفل، فوکوس و صفحه‌خوان غیرفعال است.
+        ExcludeFocus(
+          excluding: _locked,
+          child: ExcludeSemantics(excluding: _locked, child: widget.child),
+        ),
         if (_locked)
           Positioned.fill(
-            child: PinScreen(
-              key: const ValueKey('lock'),
-              mode: PinMode.verify,
-              title: 'قفل برنامه',
-              allowBiometric: true,
-              onSuccess: _onUnlock,
-              onForgot: _onForgot,
+            child: HeroControllerScope.none(
+              child: Navigator(
+                key: LockBackGuard.navigatorKey,
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (_) => PinScreen(
+                    mode: PinMode.verify,
+                    title: 'قفل برنامه',
+                    allowBiometric: true,
+                    onSuccess: _onUnlock,
+                    onForgot: _onForgot,
+                  ),
+                ),
+              ),
             ),
           ),
       ],

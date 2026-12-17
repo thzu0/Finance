@@ -22,6 +22,7 @@ import 'package:workmanager/workmanager.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LockBackGuard.register();
 
   late final bool hasSeenOnboarding;
 
