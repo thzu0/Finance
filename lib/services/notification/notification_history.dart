@@ -1,8 +1,8 @@
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:finance/database/database_provider.dart';
 import 'package:finance/services/notification/notification_service.dart';
-
-import 'package:flutter/foundation.dart';
+import 'dart:ui';
+import 'package:finance/security/service/secure_store.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -272,11 +272,20 @@ class LocalPushService {
   }
 
   @pragma('vm:entry-point')
-  static void _onBackgroundTap(NotificationResponse response) {
+  static void _onBackgroundTap(NotificationResponse response) async {
     WidgetsFlutterBinding.ensureInitialized();
+    DartPluginRegistrant.ensureInitialized();
 
-    debugPrint('Notification tapped (background): ${response.payload}');
-    _recordTap(response);
+    try {
+      await SecureStore.instance.load();
+
+      debugPrint('Notification tapped (background): ${response.payload}');
+
+      await _recordTap(response);
+    } catch (e, stackTrace) {
+      debugPrint('Background notification tap failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 
   /// اطلاعات هر payload: (title, body, type)

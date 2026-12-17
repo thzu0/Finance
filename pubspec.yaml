@@ -1,3 +1,4 @@
+
 name: finance
 description: "A new Flutter project."
 publish_to: 'none'
@@ -28,18 +29,21 @@ dependencies:
   permission_handler: ^12.0.0
   flutter_sms_inbox: ^1.0.5
 
-  # ⬇️ نسخه‌ها برای سازگاری با AGP 9
   flutter_local_notifications: 20.1.0
   timezone: 0.10.1
   workmanager: ^0.9.0+3
-   
   flutter_timezone: ^5.1.1
+
   shared_preferences: ^2.2.2
-  # گزارش PDF
+
   pdf: ^3.11.0
   share_plus: ^13.3.1
   tutorial_coach_mark: ^1.3.0
   image_picker: ^1.1.2
+
+  # Database and SQLCipher
+  sqlite3: ^2.9.4
+  sqlcipher_flutter_libs: ">=0.6.0 <0.7.0"
 
 dev_dependencies:
   flutter_test:
@@ -48,8 +52,9 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   drift_dev: ^2.20.0
   build_runner: ^2.4.13
-  flutter_launcher_icons: ^0.13.1 
+  flutter_launcher_icons: ^0.13.1
 
+# Flutter assets, images and fonts
 flutter:
   uses-material-design: true
 
@@ -72,9 +77,9 @@ flutter:
         - asset: assets/fonts/Vazirmatn-RD-Bold.ttf
           weight: 700
 
-# ⬇️ این بلاک جدید برای آیکون اپ
+# Application launcher icon configuration
 flutter_launcher_icons:
-  android: "ic_launcher"                         # ← این رو عوض کن به ic_launcher
+  android: "ic_launcher"
   ios: true
   image_path: "assets/icon/noxa_icon.png"
   min_sdk_android: 21

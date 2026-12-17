@@ -16,7 +16,10 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   /// مهلت برگشت به برنامه
   static const Duration _grace = Duration(seconds: 30);
 
+  bool _ready = false;
   bool _locked = false;
+  bool _initFailed = false;
+
   DateTime? _pausedAt;
 
   @override
@@ -25,8 +28,43 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
     WidgetsBinding.instance.addObserver(this);
 
-    // isEnabled یک getter استاتیک است.
-    _locked = PinService.isEnabled;
+    _initializeSecurity();
+  }
+
+  /// ابتدا Secure Storage بارگذاری می‌شود،
+  /// سپس وضعیت قفل برنامه مشخص می‌شود.
+  Future<void> _initializeSecurity() async {
+    try {
+      await PinService.initialize();
+
+      if (!mounted) return;
+
+      setState(() {
+        _locked = PinService.isEnabled;
+        _ready = true;
+        _initFailed = false;
+      });
+    } catch (e, stackTrace) {
+      debugPrint('Security initialization failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted) return;
+
+      setState(() {
+        _initFailed = true;
+        _ready = false;
+      });
+    }
+  }
+
+  /// تلاش مجدد برای بارگذاری اطلاعات امنیتی
+  Future<void> _retryInitialization() async {
+    setState(() {
+      _initFailed = false;
+      _ready = false;
+    });
+
+    await _initializeSecurity();
   }
 
   @override
@@ -37,8 +75,8 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // هنگام نمایش صفحه قفل، تغییرات lifecycle نادیده گرفته می‌شوند.
-    if (_locked) return;
+    // تا قبل از آماده شدن امنیت، lifecycle بررسی نمی‌شود.
+    if (!_ready || _locked) return;
 
     switch (state) {
       case AppLifecycleState.paused:
@@ -57,7 +95,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
         final awayDuration = DateTime.now().difference(pausedAt);
 
-        if (awayDuration > _grace) {
+        if (awayDuration >= _grace) {
           setState(() {
             _locked = true;
           });
@@ -69,11 +107,73 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     }
   }
 
+  /// باز شدن قفل پس از احراز هویت موفق
+  void _onUnlock() {
+    if (!mounted) return;
+
+    setState(() {
+      _locked = false;
+      _pausedAt = null;
+    });
+  }
+
+  /// پاک‌سازی داده‌ها در صورت فراموشی PIN
+  Future<void> _onForgot() async {
+    await clearAllData();
+
+    await PinService.disable();
+
+    if (!mounted) return;
+
+    setState(() {
+      _locked = false;
+      _pausedAt = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    // تا زمان بررسی Secure Storage،
+    // محتوای اصلی برنامه نمایش داده نمی‌شود.
+    if (!_ready && !_initFailed) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF0E1B3D),
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    // در صورت خطای Secure Storage،
+    // دسترسی به برنامه مسدود می‌ماند.
+    if (_initFailed) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF0E1B3D),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_outline, size: 48, color: Colors.white),
+                const SizedBox(height: 16),
+                const Text(
+                  'بررسی امنیت برنامه ناموفق بود',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white, fontSize: 16),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: _retryInitialization,
+                  child: const Text('تلاش مجدد'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Stack(
       children: [
-        // صفحه اصلی زیر قفل باقی می‌ماند.
         widget.child,
 
         if (_locked)
@@ -83,23 +183,8 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
               mode: PinMode.verify,
               title: 'قفل برنامه',
               allowBiometric: true,
-              onSuccess: () {
-                if (!mounted) return;
-
-                setState(() {
-                  _locked = false;
-                });
-              },
-              onForgot: () async {
-                await clearAllData();
-                await PinService.disable();
-
-                if (!mounted) return;
-
-                setState(() {
-                  _locked = false;
-                });
-              },
+              onSuccess: _onUnlock,
+              onForgot: _onForgot,
             ),
           ),
       ],

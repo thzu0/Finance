@@ -2,11 +2,13 @@ import 'package:finance/Constans/roots.dart';
 import 'package:finance/Onboard/onboarding_page.dart';
 
 import 'package:finance/database/app_setting.dart';
+import 'package:finance/database/card_service.dart';
 import 'package:finance/database/seed_categories.dart';
 
+import 'package:finance/security/service/secure_store.dart';
 import 'package:finance/security/widget/app_lock_gate.dart';
-import 'package:finance/services/background/background_task_dispatcher.dart';
 
+import 'package:finance/services/background/background_task_dispatcher.dart';
 import 'package:finance/services/notification/notification_history.dart';
 import 'package:finance/services/notification/notification_scheduler.dart';
 
@@ -18,14 +20,26 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 import 'package:workmanager/workmanager.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // مرحله ۱: بارگذاری اطلاعات حساس
+  await SecureStore.instance.load();
+
+  // مرحله ۲: بارگذاری تنظیمات قدیمی
   await AppSettings.instance.load();
+
+  // مرحله ۳: انتقال اطلاعات کارت بانکی قدیمی
+  // از settings.json به Secure Storage
+  await CardService.instance.initialize();
+
+  // مرحله ۴: آماده‌سازی دیتابیس رمزگذاری‌شده
   await seedCategoriesIfEmpty();
 
+  // مرحله ۵: راه‌اندازی اعلان‌ها
   await LocalPushService.instance.init();
 
+  // مرحله ۶: راه‌اندازی وظایف پس‌زمینه
   await Workmanager().initialize(callbackDispatcher);
 
   await Workmanager().registerPeriodicTask(
@@ -35,11 +49,13 @@ void main() async {
     constraints: Constraints(networkType: NetworkType.notRequired),
   );
 
+  // مرحله ۷: همگام‌سازی اعلان‌ها
   await NotificationScheduler.instance.syncAll();
 
-  // ⬇️ چک کن کاربر قبلاً onboarding رو دیده یا نه
+  // مرحله ۸: بررسی وضعیت آموزش اولیه
   final hasSeenOnboarding = await PrefsService.hasSeenOnboarding();
 
+  // مرحله ۹: اجرای برنامه
   runApp(MyApp(showOnboarding: !hasSeenOnboarding));
 }
 
@@ -56,7 +72,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+
     WidgetsBinding.instance.addObserver(this);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       SmsSyncService.sync();
     });
@@ -78,8 +96,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      builder: (context, child) =>
-          AppLockGate(child: child ?? const SizedBox()),
+      builder: (context, child) {
+        return AppLockGate(child: child ?? const SizedBox());
+      },
       debugShowCheckedModeBanner: false,
       supportedLocales: const [Locale('en', 'US'), Locale('fa', 'IR')],
       localizationsDelegates: const [

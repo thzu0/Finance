@@ -7,7 +7,7 @@ import 'package:finance/services/avatar/avatar_service.dart';
 import 'package:finance/services/notification/notification_service.dart';
 import 'package:finance/widget/app_glow_background.dart';
 import 'package:finance/widget/build_home_page_container_widget.dart';
-import 'package:finance/widget/glass_box_widget.dart';
+
 import 'package:finance/widget/glowAvatar.dart';
 import 'package:flutter/material.dart';
 import 'package:page_transition/page_transition.dart';
