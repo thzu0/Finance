@@ -1,4 +1,4 @@
-import 'package:finance/extentions/extentions.dart';
+import 'package:finance/utils/farsi_number_extensions.dart';
 
 /// عدد و واحدش (هزار/میلیون تومان) رو جدا برمی‌گردونه
 ({String value, String unit}) formatShortAmountParts(double amount) {

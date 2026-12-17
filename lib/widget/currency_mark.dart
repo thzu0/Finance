@@ -1,5 +1,6 @@
 import 'package:finance/Constans/constans.dart';
-import 'package:finance/widget/form_widget.dart';
+import 'package:finance/utils/form_widget.dart';
+
 import 'package:flutter/material.dart';
 
 /// نوشته‌ی واحد پول (تومان یا ریال) بر اساس تنظیمات برنامه.

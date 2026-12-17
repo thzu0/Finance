@@ -1,10 +1,11 @@
 import 'package:finance/Screen/pages/pin_screen.dart';
 import 'package:finance/database/data_reset.dart';
-import 'package:finance/security/pin_service.dart';
+import 'package:finance/security/service/pin_service.dart';
 import 'package:flutter/material.dart';
 
 class AppLockGate extends StatefulWidget {
   final Widget child;
+
   const AppLockGate({super.key, required this.child});
 
   @override
@@ -12,7 +13,7 @@ class AppLockGate extends StatefulWidget {
 }
 
 class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
-  /// مهلت برگشت: اگه کاربر بیشتر از این مدت بیرون بوده، دوباره قفل می‌شه.
+  /// مهلت برگشت به برنامه
   static const Duration _grace = Duration(seconds: 30);
 
   bool _locked = false;
@@ -21,7 +22,10 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+
     WidgetsBinding.instance.addObserver(this);
+
+    // isEnabled یک getter استاتیک است.
     _locked = PinService.isEnabled;
   }
 
@@ -33,9 +37,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // اگه قفل روی صفحه‌ست (یعنی کاربر داره رمز یا اثر انگشت می‌زنه)،
-    // تغییرات lifecycle مربوط به خود دیالوگ اثر انگشت رو نادیده بگیر.
-    // وگرنه بعد از تأیید موفق، دوباره قفل می‌شه و PinScreen برمی‌گرده.
+    // هنگام نمایش صفحه قفل، تغییرات lifecycle نادیده گرفته می‌شوند.
     if (_locked) return;
 
     switch (state) {
@@ -44,16 +46,24 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       case AppLifecycleState.hidden:
         _pausedAt ??= DateTime.now();
         break;
+
       case AppLifecycleState.resumed:
-        final p = _pausedAt;
+        final pausedAt = _pausedAt;
         _pausedAt = null;
-        if (p == null) return;
+
+        if (pausedAt == null) return;
+
         if (!PinService.isEnabled) return;
-        final away = DateTime.now().difference(p);
-        if (away > _grace) {
-          setState(() => _locked = true);
+
+        final awayDuration = DateTime.now().difference(pausedAt);
+
+        if (awayDuration > _grace) {
+          setState(() {
+            _locked = true;
+          });
         }
         break;
+
       case AppLifecycleState.detached:
         break;
     }
@@ -63,8 +73,9 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        // صفحه‌ی زیرین دست‌نخورده — بعد از تأیید همون‌جا برمی‌گرده
+        // صفحه اصلی زیر قفل باقی می‌ماند.
         widget.child,
+
         if (_locked)
           Positioned.fill(
             child: PinScreen(
@@ -72,11 +83,22 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
               mode: PinMode.verify,
               title: 'قفل برنامه',
               allowBiometric: true,
-              onSuccess: () => setState(() => _locked = false),
+              onSuccess: () {
+                if (!mounted) return;
+
+                setState(() {
+                  _locked = false;
+                });
+              },
               onForgot: () async {
                 await clearAllData();
                 await PinService.disable();
-                if (mounted) setState(() => _locked = false);
+
+                if (!mounted) return;
+
+                setState(() {
+                  _locked = false;
+                });
               },
             ),
           ),

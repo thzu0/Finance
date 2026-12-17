@@ -23,6 +23,7 @@ class NotificationService {
             createdAt: DateTime.now(),
           ),
         );
+
     notificationsTicker.value++;
     return id;
   }
@@ -31,15 +32,18 @@ class NotificationService {
   static Stream<List<AppNotification>> watchAll() {
     final q = database.select(database.notifications)
       ..orderBy([(n) => OrderingTerm.desc(n.createdAt)]);
+
     return q.watch();
   }
 
   /// تعداد اعلان‌های خونده‌نشده
   static Stream<int> watchUnreadCount() {
     final count = database.notifications.id.count();
+
     final q = database.selectOnly(database.notifications)
       ..addColumns([count])
       ..where(database.notifications.isRead.equals(false));
+
     return q.map((row) => row.read(count) ?? 0).watchSingle();
   }
 
@@ -48,6 +52,7 @@ class NotificationService {
     await (database.update(database.notifications)
           ..where((n) => n.id.equals(id)))
         .write(const NotificationsCompanion(isRead: Value(true)));
+
     notificationsTicker.value++;
   }
 
@@ -56,6 +61,7 @@ class NotificationService {
     await database
         .update(database.notifications)
         .write(const NotificationsCompanion(isRead: Value(true)));
+
     notificationsTicker.value++;
   }
 
@@ -64,6 +70,7 @@ class NotificationService {
     await (database.delete(
       database.notifications,
     )..where((n) => n.id.equals(id))).go();
+
     notificationsTicker.value++;
   }
 

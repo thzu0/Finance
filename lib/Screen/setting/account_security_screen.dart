@@ -4,8 +4,8 @@ import 'package:finance/database/app_setting.dart';
 
 import 'package:finance/database/data_reset.dart';
 
-import 'package:finance/security/biometrics_service.dart';
-import 'package:finance/security/pin_service.dart';
+import 'package:finance/security/service/biometrics_service.dart';
+import 'package:finance/security/service/pin_service.dart';
 
 import 'package:finance/widget/glass_box_widget.dart';
 import 'package:flutter/material.dart';

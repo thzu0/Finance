@@ -3,7 +3,8 @@ import 'package:drift/drift.dart' hide Column;
 import 'package:finance/Constans/constans.dart';
 import 'package:finance/database/app_database.dart';
 import 'package:finance/database/database_provider.dart';
-import 'package:finance/extentions/extentions.dart';
+
+import 'package:finance/utils/farsi_number_extensions.dart';
 import 'package:finance/widget/glass_box_widget.dart';
 
 import 'package:flutter/material.dart';

@@ -1,10 +1,13 @@
 import 'package:finance/Constans/constans.dart';
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/database/card_service.dart';
-import 'package:finance/services/pdf_report_service.dart';
-import 'package:finance/services/sms_permission.dart';
-import 'package:finance/services/sms_sync_service.dart';
-import 'package:finance/widget/form_widget.dart';
+import 'package:finance/services/pdf/pdf_report_service.dart';
+
+import 'package:finance/services/sms/sms_permission.dart';
+import 'package:finance/services/sms/sms_sync_service.dart';
+
+import 'package:finance/utils/form_widget.dart';
+
 import 'package:finance/widget/glass_box_widget.dart';
 
 import 'package:flutter/material.dart';
@@ -22,7 +25,7 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
   final _s = AppSettings.instance;
 
   late int _currency = _s.get<int>('currency', 0); // 0 = تومان ، 1 = ریال
- 
+
   late int _digits = _s.get<int>('digits', 0); // 0 = فارسی ، 1 = انگلیسی
   late bool _hideAmounts = _s.get<bool>('hide_amounts', false);
   late bool _haptic = _s.get<bool>('haptic', true);

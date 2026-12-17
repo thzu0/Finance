@@ -1,6 +1,8 @@
 import 'dart:math' as math;
-import 'package:finance/extentions/extentions.dart';
-import 'package:finance/widget/auto_marquee_text.dart';
+
+import 'package:finance/utils/auto_marquee_text.dart';
+import 'package:finance/utils/farsi_number_extensions.dart';
+
 import 'package:flutter/material.dart';
 import 'package:finance/Constans/constans.dart';
 

@@ -1,6 +1,7 @@
 import 'package:finance/Constans/constans.dart';
 import 'package:finance/database/transaction_repository.dart';
-import 'package:finance/widget/form_widget.dart';
+import 'package:finance/utils/form_widget.dart';
+
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 
@@ -46,32 +47,32 @@ class FlChart extends StatelessWidget {
               ),
 
               getTooltipItems: (touchedSpots) {
-  return touchedSpots.map((spot) {
-    final point = points[spot.x.toInt()];
-    final amountText = showAmount(point.balance.round());
-    final unitText = amountsHidden ? '' : ' $currencyName';
+                return touchedSpots.map((spot) {
+                  final point = points[spot.x.toInt()];
+                  final amountText = showAmount(point.balance.round());
+                  final unitText = amountsHidden ? '' : ' $currencyName';
 
-    return LineTooltipItem(
-      '\u200F${formatJalali(point.date)}\n',
-      TextStyle(
-        fontFamily: 'Lalezar',
-        fontSize: 12,
-        color: Colors.white,
-      ),
-      children: [
-        TextSpan(
-          text: '\u200F$amountText$unitText',
-          style: TextStyle(
-            fontFamily: 'Vazirmatn',
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Constans.electricBlue,
-          ),
-        ),
-      ],
-    );
-  }).toList();
-},
+                  return LineTooltipItem(
+                    '\u200F${formatJalali(point.date)}\n',
+                    TextStyle(
+                      fontFamily: 'Lalezar',
+                      fontSize: 12,
+                      color: Colors.white,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: '\u200F$amountText$unitText',
+                        style: TextStyle(
+                          fontFamily: 'Vazirmatn',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Constans.electricBlue,
+                        ),
+                      ),
+                    ],
+                  );
+                }).toList();
+              },
             ),
           ),
           lineBarsData: [

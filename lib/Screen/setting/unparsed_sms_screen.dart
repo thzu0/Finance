@@ -2,7 +2,8 @@ import 'package:drift/drift.dart' hide Column;
 import 'package:finance/Constans/constans.dart';
 import 'package:finance/database/app_database.dart';
 import 'package:finance/database/database_provider.dart';
-import 'package:finance/extentions/extentions.dart';
+import 'package:finance/utils/farsi_number_extensions.dart';
+
 import 'package:finance/widget/glass_box_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:persian_datetime_picker/persian_datetime_picker.dart';
@@ -130,7 +131,8 @@ class _UnparsedSmsScreenState extends State<UnparsedSmsScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
             child: Text(
-              '${_items.length} پیامک شبیه تراکنش بود ولی خونده نشد'.farsiNumber,
+              '${_items.length} پیامک شبیه تراکنش بود ولی خونده نشد'
+                  .farsiNumber,
               style: glassText(14, color: Constans.textSecondary),
             ),
           ),

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:finance/database/database_provider.dart';
-import 'package:finance/services/notification_service.dart' as db;
+import 'package:finance/services/notification/notification_service.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -18,19 +19,19 @@ class LocalPushService {
 
   bool _initialized = false;
 
-  // ── کانال Android ──
+  // کانال Android
   static const String _channelId = 'finance_app_channel';
   static const String _channelName = 'اعلان‌های مالی';
   static const String _channelDesc = 'یادآورها، هشدار بودجه و گزارش‌ها';
 
-  // ── شناسه‌های ثابت ──
+  // شناسه‌های ثابت
   static const int idDailyReminder = 100;
   static const int idWeeklyReport = 101;
   static const int idMonthlyReport = 102;
   static const int idBudgetAlert = 103;
   static const int idTips = 104;
 
-  // ── payloadها ──
+  // payloadها
   static const String payloadDaily = 'daily_reminder';
   static const String payloadWeekly = 'weekly_report';
   static const String payloadMonthly = 'monthly_report';
@@ -40,18 +41,17 @@ class LocalPushService {
   Future<void> init() async {
     if (_initialized) return;
 
-    // ── timezone ──
+    // timezone
     tz.initializeTimeZones();
 
     try {
       final info = await FlutterTimezone.getLocalTimezone();
-
       tz.setLocalLocation(tz.getLocation(info.identifier));
     } catch (_) {
       tz.setLocalLocation(tz.getLocation('Asia/Tehran'));
     }
 
-    // ── تنظیمات اولیه ──
+    // تنظیمات اولیه
     const androidSettings = AndroidInitializationSettings(
       '@mipmap/ic_launcher',
     );
@@ -71,7 +71,7 @@ class LocalPushService {
       onDidReceiveBackgroundNotificationResponse: _onBackgroundTap,
     );
 
-    // ── کانال Android ──
+    // کانال Android
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -86,10 +86,10 @@ class LocalPushService {
       ),
     );
 
-    // ── مجوز Android ──
+    // مجوز Android
     await androidPlugin?.requestNotificationsPermission();
 
-    // ── مجوز iOS ──
+    // مجوز iOS
     final iosPlugin = _plugin
         .resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin
@@ -100,9 +100,7 @@ class LocalPushService {
     _initialized = true;
   }
 
-  // ─────────────────────────────────────────
   // نمایش فوری
-  // ─────────────────────────────────────────
   Future<void> showNow({
     required int id,
     required String title,
@@ -118,9 +116,7 @@ class LocalPushService {
     );
   }
 
-  // ─────────────────────────────────────────
   // زمان‌بندی روزانه
-  // ─────────────────────────────────────────
   Future<void> scheduleDaily({
     required int id,
     required String title,
@@ -158,15 +154,13 @@ class LocalPushService {
     );
   }
 
-  // ─────────────────────────────────────────
   // زمان‌بندی هفتگی
-  // ─────────────────────────────────────────
   Future<void> scheduleWeekly({
     required int id,
     required String title,
     required String body,
     required String payload,
-    required int dayOfWeek, // 1=Mon ... 7=Sun
+    required int dayOfWeek,
     required int hour,
     required int minute,
   }) async {
@@ -199,9 +193,7 @@ class LocalPushService {
     );
   }
 
-  // ─────────────────────────────────────────
   // زمان‌بندی ماهانه
-  // ─────────────────────────────────────────
   Future<void> scheduleMonthly({
     required int id,
     required String title,
@@ -247,18 +239,14 @@ class LocalPushService {
     );
   }
 
-  // ─────────────────────────────────────────
   // لغو
-  // ─────────────────────────────────────────
   Future<void> cancel(int id) => _cancel(id);
 
   Future<void> cancelAll() => _plugin.cancelAll();
 
   Future<void> _cancel(int id) => _plugin.cancel(id: id);
 
-  // ─────────────────────────────────────────
   // جزئیات نمایش
-  // ─────────────────────────────────────────
   NotificationDetails _details() {
     return const NotificationDetails(
       android: AndroidNotificationDetails(
@@ -277,9 +265,7 @@ class LocalPushService {
     );
   }
 
-  // ─────────────────────────────────────────
-  // کاربر روی نوتیف زد → توی دیتابیس ذخیره کن
-  // ─────────────────────────────────────────
+  // کاربر روی نوتیف زد
   static void _onTap(NotificationResponse response) {
     debugPrint('Notification tapped: ${response.payload}');
     _recordTap(response);
@@ -288,18 +274,18 @@ class LocalPushService {
   @pragma('vm:entry-point')
   static void _onBackgroundTap(NotificationResponse response) {
     WidgetsFlutterBinding.ensureInitialized();
+
     debugPrint('Notification tapped (background): ${response.payload}');
     _recordTap(response);
   }
 
   /// اطلاعات هر payload: (title, body, type)
-  /// اطلاعات هر payload: (title, body, type)
-  /// اگه payload شامل |title|body باشه، از خود payload می‌خونه
   static (String, String, String)? _payloadInfo(String? payload) {
     if (payload == null) return null;
 
     // حالت پویا: "weekly|عنوان|متن"
     final parts = payload.split('|');
+
     if (parts.length == 3) {
       final key = parts[0];
       final title = parts[1];
@@ -307,12 +293,14 @@ class LocalPushService {
 
       final type = _typeForPayload(key);
       if (type == null) return null;
+
       return (title, body, type);
     }
 
-    // حالت قدیمی (بدون متن)
+    // حالت قدیمی
     final type = _typeForPayload(payload);
     if (type == null) return null;
+
     return _defaultTextFor(type);
   }
 
@@ -341,24 +329,29 @@ class LocalPushService {
           'امروز چه خرج‌هایی داشتی؟ بیا ثبتشون کن',
           'daily',
         );
+
       case 'weekly':
         return ('گزارش هفتگی', 'این هفته چقدر خرج کردی؟ ببین', 'weekly');
+
       case 'monthly':
         return (
           'خلاصه‌ی ماهانه',
           'مرور خرج و درآمد ماه گذشته‌ت آماده‌ست',
           'monthly',
         );
+
       case 'budget':
         return ('هشدار بودجه', 'به سقف بودجه‌ت رسیدی', 'budget');
+
       case 'tips':
         return ('پیشنهاد هوشمند', 'یه نکته برای کم کردن خرج', 'tips');
+
       default:
         return ('اعلان', '', 'daily');
     }
   }
 
-  /// نوتیف رو توی تاریخچه‌ی اپ ثبت می‌کنه (با جلوگیری از تکراری)
+  /// ثبت اعلان در تاریخچه با جلوگیری از تکراری شدن
   static Future<void> _recordTap(NotificationResponse response) async {
     final info = _payloadInfo(response.payload);
     if (info == null) return;
@@ -366,7 +359,7 @@ class LocalPushService {
     final (title, body, type) = info;
 
     try {
-      // جلوگیری از تکراری: اگه همین نوع توی ۵ دقیقه‌ی گذشته ثبت شده، نذار
+      // اگر همین نوع در ۵ دقیقه گذشته ثبت شده، دوباره ثبت نکن
       final recent =
           await (database.select(database.notifications)
                 ..where((n) => n.type.equals(type))
@@ -379,7 +372,7 @@ class LocalPushService {
         return;
       }
 
-      await db.NotificationService.create(title: title, body: body, type: type);
+      await NotificationService.create(title: title, body: body, type: type);
     } catch (e) {
       debugPrint('Failed to record notification tap: $e');
     }

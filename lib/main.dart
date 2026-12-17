@@ -1,13 +1,17 @@
+import 'package:finance/Constans/roots.dart';
 import 'package:finance/Onboard/onboarding_page.dart';
-import 'package:finance/Screen/root.dart';
+
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/database/seed_categories.dart';
-import 'package:finance/security/app_lock_gate.dart';
-import 'package:finance/services/background_worker.dart';
-import 'package:finance/services/local_push_service.dart';
-import 'package:finance/services/notification_scheduler.dart';
+
+import 'package:finance/security/widget/app_lock_gate.dart';
+import 'package:finance/services/background/background_task_dispatcher.dart';
+
+import 'package:finance/services/notification/notification_history.dart';
+import 'package:finance/services/notification/notification_scheduler.dart';
+
 import 'package:finance/services/prefs_service.dart';
-import 'package:finance/services/sms_sync_service.dart';
+import 'package:finance/services/sms/sms_sync_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';

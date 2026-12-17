@@ -3,7 +3,8 @@ import 'package:finance/Constans/icon_map.dart';
 import 'package:finance/database/app_database.dart';
 import 'package:finance/database/seed_categories.dart';
 import 'package:finance/database/transaction_repository.dart';
-import 'package:finance/widget/form_widget.dart';
+import 'package:finance/utils/form_widget.dart';
+
 import 'package:finance/widget/glass_box_widget.dart';
 
 import 'package:flutter/material.dart';

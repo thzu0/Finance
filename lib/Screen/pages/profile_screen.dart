@@ -1,25 +1,24 @@
+import 'dart:io';
+
 import 'package:finance/Constans/constans.dart';
-import 'package:finance/Constans/scaffold_background_page.dart';
 import 'package:finance/Screen/setting/about_us_screen.dart';
 import 'package:finance/Screen/setting/account_security_screen.dart';
 import 'package:finance/Screen/setting/app_setting.dart';
 import 'package:finance/Screen/setting/credit_card_screen.dart';
 import 'package:finance/Screen/setting/help_support_screen.dart';
-
 import 'package:finance/Screen/setting/notification_screen.dart';
 import 'package:finance/database/app_setting.dart';
+import 'package:finance/services/avatar/avatar_service.dart';
+import 'package:finance/utils/form_widget.dart';
+import 'package:finance/widget/app_glow_background.dart';
 import 'package:finance/widget/glass_box_widget.dart';
-import 'package:flutter/material.dart';
-import 'package:page_transition/page_transition.dart';
-
 import 'package:finance/widget/app_tour.dart';
 import 'package:finance/widget/tab_notifier.dart';
-import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
-import 'dart:io';
-import 'package:finance/services/avatar_service.dart';
-import 'package:finance/widget/form_widget.dart';
+import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:page_transition/page_transition.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
 class _ProfileOption {
   final IconData icon;
@@ -34,7 +33,6 @@ class _ProfileOption {
 }
 
 class Profilescreen extends StatefulWidget {
-  // برای عکس پروفایل: AssetImage('assets/images/avatar.png') یا NetworkImage(...)
   final ImageProvider? avatar;
 
   const Profilescreen({super.key, this.avatar});
@@ -68,13 +66,19 @@ class _ProfilescreenState extends State<Profilescreen> {
 
   void _onTabChanged() {
     if (activeTab.value == 4) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeStartTour());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeStartTour();
+      });
     }
   }
 
   Future<void> _maybeStartTour() async {
-    if (!mounted || activeTab.value != 4 || _s.tourSeen('profile')) return;
+    if (!mounted || activeTab.value != 4 || _s.tourSeen('profile')) {
+      return;
+    }
+
     await Future.delayed(const Duration(milliseconds: 300));
+
     if (!mounted || activeTab.value != 4) return;
 
     AppTour.showOnce(
@@ -106,6 +110,7 @@ class _ProfilescreenState extends State<Profilescreen> {
 
   void _onSettingsChanged() {
     if (!mounted) return;
+
     setState(() {
       _name = _s.get<String>('name', 'بدون نام');
       _email = _s.get<String>('email', 'email@example.com');
@@ -114,6 +119,7 @@ class _ProfilescreenState extends State<Profilescreen> {
 
   Future<void> _changeAvatar() async {
     final hasPhoto = AvatarService.path != null;
+
     final i = await showGlassOptionSheet(
       context,
       title: 'عکس پروفایل',
@@ -123,19 +129,28 @@ class _ProfilescreenState extends State<Profilescreen> {
         if (hasPhoto) const GlassOption(Icons.delete_outline, 'حذف عکس'),
       ],
     );
+
     if (i == null || !mounted) return;
 
     try {
       if (i == 0) {
-        await AvatarService.pick(ImageSource.gallery);
+        final success = await AvatarService.pick(ImageSource.gallery);
+        if (!success) return;
       } else if (i == 1) {
-        await AvatarService.pick(ImageSource.camera);
-      } else {
+        final success = await AvatarService.pick(ImageSource.camera);
+        if (!success) return;
+      } else if (i == 2) {
         await AvatarService.remove();
       }
+
+      if (!mounted) return;
+
+      setState(() {});
     } catch (e) {
       debugPrint('avatar failed: $e');
+
       if (!mounted) return;
+
       showGlassSnack(context, 'انتخاب عکس ناموفق بود');
     }
   }
@@ -182,7 +197,6 @@ class _ProfilescreenState extends State<Profilescreen> {
           );
         },
       ),
-
       _ProfileOption(
         icon: Icons.help_outline,
         title: 'راهنما و پشتیبانی',
@@ -281,8 +295,14 @@ class _ProfilescreenState extends State<Profilescreen> {
     );
   }
 
-  // ───────────── عکس + اسم + ایمیل ─────────────
+  // عکس + اسم + ایمیل
   Widget _buildHeader() {
+    final path = AvatarService.path;
+
+    final ImageProvider? img = path != null
+        ? FileImage(File(path))
+        : widget.avatar;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(
@@ -301,25 +321,17 @@ class _ProfilescreenState extends State<Profilescreen> {
               onTap: _changeAvatar,
               child: Stack(
                 children: [
-                  Builder(
-                    builder: (_) {
-                      final path = AvatarService.path;
-                      final ImageProvider? img = path != null
-                          ? FileImage(File(path))
-                          : widget.avatar;
-                      return CircleAvatar(
-                        radius: 45,
-                        backgroundColor: const Color(0xFF0B1B4A),
-                        backgroundImage: img,
-                        child: img == null
-                            ? Icon(
-                                Icons.person,
-                                size: 40,
-                                color: Constans.textSecondary,
-                              )
-                            : null,
-                      );
-                    },
+                  CircleAvatar(
+                    radius: 45,
+                    backgroundColor: const Color(0xFF0B1B4A),
+                    backgroundImage: img,
+                    child: img == null
+                        ? Icon(
+                            Icons.person,
+                            size: 40,
+                            color: Constans.textSecondary,
+                          )
+                        : null,
                   ),
                   Positioned(
                     bottom: 0,
@@ -372,7 +384,7 @@ class _ProfilescreenState extends State<Profilescreen> {
     );
   }
 
-  // ───────────── کارت گزینه‌ها ─────────────
+  // کارت گزینه‌ها
   Widget _buildOptionsCard(List<_ProfileOption> options) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),

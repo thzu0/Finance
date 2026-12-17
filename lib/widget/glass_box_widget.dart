@@ -1,9 +1,9 @@
 import 'dart:ui';
 
+import 'package:finance/widget/app_glow_background.dart';
 import 'package:flutter/material.dart';
 
 import 'package:finance/Constans/constans.dart';
-import 'package:finance/Constans/scaffold_background_page.dart';
 
 /// کانتینر شیشه‌ای: بلور پس‌زمینه + گرادیانت آبی نیمه‌شفاف + بردر آبی
 class GlassBox extends StatelessWidget {
