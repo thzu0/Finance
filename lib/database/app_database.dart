@@ -25,6 +25,10 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
+  /// فقط برای ساخت دیتابیس مستقل در تست‌ها.
+  /// این سازنده نباید در اجرای عادی برنامه استفاده شود.
+  AppDatabase.forTesting(QueryExecutor executor) : super(executor);
+
   @override
   int get schemaVersion => 3;
 
@@ -61,18 +65,12 @@ LazyDatabase _openConnection() {
 
     final file = File(p.join(dbFolder.path, 'finance.sqlite'));
 
-    // دریافت کلید ثابت دیتابیس از Secure Storage
     final key = await SecureStore.instance.getOrCreateDbKey();
 
-    // مهاجرت SQLite قدیمی به SQLCipher
-    // این مرحله قبل از باز شدن اتصال Drift اجرا می‌شود.
     await SqlCipherMigration.migrateIfNeeded(databaseFile: file, key: key);
 
-    // باز کردن دیتابیس با SQLCipher
     return NativeDatabase.createInBackground(
       file,
-
-      // بارگذاری SQLCipher در ایزوله دیتابیس
       isolateSetup: () async {
         if (Platform.isAndroid) {
           sqlite_open.open.overrideFor(
@@ -81,8 +79,6 @@ LazyDatabase _openConnection() {
           );
         }
       },
-
-      // اعمال کلید و بررسی صحت اتصال
       setup: (rawDb) {
         final cipherVersion = rawDb.select('PRAGMA cipher_version;');
 
@@ -92,7 +88,6 @@ LazyDatabase _openConnection() {
 
         rawDb.execute("PRAGMA key = '${_escapeKey(key)}';");
 
-        // بررسی دسترسی واقعی به ساختار دیتابیس
         rawDb.select('SELECT count(*) FROM sqlite_master;');
       },
     );

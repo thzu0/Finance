@@ -11,7 +11,7 @@ class SecureStore {
 
   static final SecureStore instance = SecureStore._();
 
-  // با خطای رمزگشایی، اطلاعات خودکار پاک نشود.
+  // در خطای رمزگشایی، اطلاعات خودکار پاک نشوند.
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(resetOnError: false),
   );
@@ -27,8 +27,6 @@ class SecureStore {
     'card_expiry',
     'card_bank',
     _databaseKey,
-
-    // مدیریت تلاش‌های ناموفق PIN
     'pin_failed_attempts',
     'pin_locked_until_ms',
   ];
@@ -50,17 +48,28 @@ class SecureStore {
   }
 
   Future<void> _loadFromStorage() async {
+    // ابتدا اطلاعات را در یک Map موقت می‌خوانیم.
+    // فقط وقتی تمام خواندن‌ها موفق شدند، کش اصلی به‌روزرسانی می‌شود.
+    final loadedValues = <String, String>{};
+
     try {
       for (final key in keys) {
         final value = await _storage.read(key: key);
 
         if (value != null) {
-          _cache[key] = value;
+          loadedValues[key] = value;
         }
       }
 
+      _cache
+        ..clear()
+        ..addAll(loadedValues);
+
       _loaded = true;
     } catch (_) {
+      // هیچ اطلاعات ناقصی نباید در کش باقی بماند.
+      _cache.clear();
+      _loaded = false;
       _loadFuture = null;
       rethrow;
     }
@@ -131,12 +140,14 @@ class SecureStore {
 
       await _ensureSafeToCreateKey();
 
+      // تولید ۲۵۶ بیت تصادفی رمزنگارانه
       final random = Random.secure();
 
       final keyBytes = List<int>.generate(32, (_) => random.nextInt(256));
 
       final newKey = base64UrlEncode(keyBytes);
 
+      // فقط بعد از ذخیره موفق، کلید قابل استفاده خواهد بود.
       await set(_databaseKey, newKey);
 
       return newKey;
@@ -146,7 +157,8 @@ class SecureStore {
     }
   }
 
-  /// اگر دیتابیس رمزشده هست ولی کلیدش نیست، کلید جدید نساز.
+  /// اگر دیتابیس رمزگذاری‌شده است ولی کلیدش وجود ندارد،
+  /// هرگز کلید جدید نساز؛ چون اطلاعات قبلی غیرقابل‌دسترسی می‌شوند.
   Future<void> _ensureSafeToCreateKey() async {
     final dir = await getApplicationDocumentsDirectory();
     final db = File(p.join(dir.path, 'finance.sqlite'));
@@ -156,13 +168,19 @@ class SecureStore {
           .openRead(0, 16)
           .fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk));
 
-      // دیتابیس معمولی است؛ ساخت کلید برای مهاجرت مجاز است.
-      if (latin1.decode(header) == 'SQLite format 3\u0000') return;
+      // فقط دیتابیس SQLite معمولی اجازه مهاجرت دارد.
+      if (latin1.decode(header) == 'SQLite format 3\u0000') {
+        return;
+      }
 
       throw StateError('Database key is missing.');
     }
 
-    if (await File('${db.path}.encrypted.tmp').exists()) {
+    // اگر فایل اصلی وجود ندارد اما فایل موقت مهاجرت هست،
+    // بدون کلید قبلی نباید عملیات بازیابی را آغاز کنیم.
+    final temp = File('${db.path}.encrypted.tmp');
+
+    if (await temp.exists()) {
       throw StateError('Database key is missing.');
     }
   }
