@@ -1,14 +1,22 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 class SecureStore {
   SecureStore._();
 
   static final SecureStore instance = SecureStore._();
 
-  static const _storage = FlutterSecureStorage(aOptions: AndroidOptions());
+  // با خطای رمزگشایی، اطلاعات خودکار پاک نشود.
+  static const _storage = FlutterSecureStorage(
+    aOptions: AndroidOptions(resetOnError: false),
+  );
+
+  static const String _databaseKey = 'db_key';
 
   static const List<String> keys = [
     'pinHash',
@@ -18,7 +26,7 @@ class SecureStore {
     'card_holder',
     'card_expiry',
     'card_bank',
-    'db_key',
+    _databaseKey,
 
     // مدیریت تلاش‌های ناموفق PIN
     'pin_failed_attempts',
@@ -96,8 +104,6 @@ class SecureStore {
   }
 
   /// حذف اطلاعات حساس کاربر، بدون حذف کلید دیتابیس
-  static const String _databaseKey = 'db_key';
-
   Future<void> clearAll() async {
     await load();
 
@@ -117,11 +123,13 @@ class SecureStore {
     try {
       await load();
 
-      final existing = get('db_key', '');
+      final existing = get(_databaseKey);
 
       if (existing.isNotEmpty) {
         return existing;
       }
+
+      await _ensureSafeToCreateKey();
 
       final random = Random.secure();
 
@@ -129,12 +137,33 @@ class SecureStore {
 
       final newKey = base64UrlEncode(keyBytes);
 
-      await set('db_key', newKey);
+      await set(_databaseKey, newKey);
 
       return newKey;
     } catch (_) {
       _dbKeyFuture = null;
       rethrow;
+    }
+  }
+
+  /// اگر دیتابیس رمزشده هست ولی کلیدش نیست، کلید جدید نساز.
+  Future<void> _ensureSafeToCreateKey() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final db = File(p.join(dir.path, 'finance.sqlite'));
+
+    if (await db.exists() && await db.length() > 0) {
+      final header = await db
+          .openRead(0, 16)
+          .fold<List<int>>(<int>[], (all, chunk) => all..addAll(chunk));
+
+      // دیتابیس معمولی است؛ ساخت کلید برای مهاجرت مجاز است.
+      if (latin1.decode(header) == 'SQLite format 3\u0000') return;
+
+      throw StateError('Database key is missing.');
+    }
+
+    if (await File('${db.path}.encrypted.tmp').exists()) {
+      throw StateError('Database key is missing.');
     }
   }
 }

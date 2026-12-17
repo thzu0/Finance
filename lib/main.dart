@@ -23,40 +23,66 @@ import 'package:workmanager/workmanager.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // مرحله ۱: بارگذاری اطلاعات حساس
-  await SecureStore.instance.load();
+  late final bool hasSeenOnboarding;
 
-  // مرحله ۲: بارگذاری تنظیمات قدیمی
-  await AppSettings.instance.load();
+  // مراحل ضروری: بدون این‌ها برنامه نباید باز شود.
+  try {
+    await SecureStore.instance.load();
+    await AppSettings.instance.load();
+    await CardService.instance.initialize();
+    await seedCategoriesIfEmpty();
+    hasSeenOnboarding = await PrefsService.hasSeenOnboarding();
+  } catch (e, stackTrace) {
+    debugPrint('Startup failed: ${e.runtimeType}');
+    debugPrintStack(stackTrace: stackTrace);
+    runApp(const StartupErrorApp());
+    return;
+  }
 
-  // مرحله ۳: انتقال اطلاعات کارت بانکی قدیمی
-  // از settings.json به Secure Storage
-  await CardService.instance.initialize();
+  // مراحل غیرضروری: خطای اعلان نباید جلوی ورود را بگیرد.
+  try {
+    await LocalPushService.instance.init();
+    await Workmanager().initialize(callbackDispatcher);
+    await Workmanager().registerPeriodicTask(
+      taskCheckBudget,
+      taskCheckBudget,
+      frequency: const Duration(minutes: 15),
+      constraints: Constraints(networkType: NetworkType.notRequired),
+    );
+    await NotificationScheduler.instance.syncAll();
+  } catch (e, stackTrace) {
+    debugPrint('Notification setup failed: ${e.runtimeType}');
+    debugPrintStack(stackTrace: stackTrace);
+  }
 
-  // مرحله ۴: آماده‌سازی دیتابیس رمزگذاری‌شده
-  await seedCategoriesIfEmpty();
-
-  // مرحله ۵: راه‌اندازی اعلان‌ها
-  await LocalPushService.instance.init();
-
-  // مرحله ۶: راه‌اندازی وظایف پس‌زمینه
-  await Workmanager().initialize(callbackDispatcher);
-
-  await Workmanager().registerPeriodicTask(
-    taskCheckBudget,
-    taskCheckBudget,
-    frequency: const Duration(minutes: 15),
-    constraints: Constraints(networkType: NetworkType.notRequired),
-  );
-
-  // مرحله ۷: همگام‌سازی اعلان‌ها
-  await NotificationScheduler.instance.syncAll();
-
-  // مرحله ۸: بررسی وضعیت آموزش اولیه
-  final hasSeenOnboarding = await PrefsService.hasSeenOnboarding();
-
-  // مرحله ۹: اجرای برنامه
   runApp(MyApp(showOnboarding: !hasSeenOnboarding));
+}
+
+class StartupErrorApp extends StatelessWidget {
+  const StartupErrorApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        backgroundColor: Color(0xFF0E1B3D),
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'باز کردن اطلاعات برنامه ناموفق بود.\n'
+              'برنامه را کامل ببند و دوباره باز کن.\n'
+              'برنامه را حذف نکن و داده‌هایش را پاک نکن.',
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.rtl,
+              style: TextStyle(color: Colors.white, fontSize: 16),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class MyApp extends StatefulWidget {
