@@ -26,12 +26,13 @@ Future<void> main() async {
 
   late final bool hasSeenOnboarding;
 
-  // مراحل ضروری: بدون این‌ها برنامه نباید باز شود.
+  // مراحل ضروری
   try {
     await SecureStore.instance.load();
     await AppSettings.instance.load();
     await CardService.instance.initialize();
     await seedCategoriesIfEmpty();
+
     hasSeenOnboarding = await PrefsService.hasSeenOnboarding();
   } catch (e, stackTrace) {
     debugPrint('Startup failed: ${e.runtimeType}');
@@ -40,16 +41,49 @@ Future<void> main() async {
     return;
   }
 
-  // مراحل غیرضروری: خطای اعلان نباید جلوی ورود را بگیرد.
+  // مراحل غیرضروری
   try {
     await LocalPushService.instance.init();
+
+    // بررسی کلیک روی اعلان هنگام بسته بودن برنامه
+    try {
+      await LocalPushService.instance.handleInitialNotification();
+    } catch (e, stackTrace) {
+      debugPrint('Initial notification handling failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+
+    // درخواست مجوز فقط در اجرای اصلی برنامه
+    try {
+      await LocalPushService.instance.requestPermissions();
+    } catch (e, stackTrace) {
+      debugPrint('Notification permission request failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+
     await Workmanager().initialize(callbackDispatcher);
-    await Workmanager().registerPeriodicTask(
-      taskCheckBudget,
-      taskCheckBudget,
-      frequency: const Duration(minutes: 15),
-      constraints: Constraints(networkType: NetworkType.notRequired),
-    );
+
+    // تسک اصلی دوره‌ای، هر ۱۵ دقیقه
+    final budgetWorkerEnabled =
+        AppSettings.instance.get<bool>('notif_enabled', true) &&
+        AppSettings.instance.get<bool>('notif_budget_alert', true);
+
+    try {
+      if (budgetWorkerEnabled) {
+        await Workmanager().registerPeriodicTask(
+          taskCheckBudget,
+          taskCheckBudget,
+          frequency: const Duration(minutes: 15),
+          constraints: Constraints(networkType: NetworkType.notRequired),
+        );
+      } else {
+        await Workmanager().cancelByUniqueName(taskCheckBudget);
+      }
+    } catch (e, stackTrace) {
+      debugPrint('Budget Worker startup setup failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+
     await NotificationScheduler.instance.syncAll();
   } catch (e, stackTrace) {
     debugPrint('Notification setup failed: ${e.runtimeType}');

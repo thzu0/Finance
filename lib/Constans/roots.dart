@@ -8,46 +8,31 @@ import 'package:finance/widget/custom_bottm_nav_widget.dart';
 import 'package:finance/widget/tab_notifier.dart';
 import 'package:flutter/material.dart';
 
-class RootPage extends StatefulWidget {
+class RootPage extends StatelessWidget {
   const RootPage({super.key});
 
-  @override
-  State<RootPage> createState() => _RootPageState();
-}
-
-class _RootPageState extends State<RootPage> {
-  int bottomIndex = 0;
-
-  List<Widget> screen() {
-    return [
-      HomeScreen(),
-      Transactionsscreen(),
-      Budgetsscreen(),
-      Insightsscreen(),
-      Profilescreen(),
-    ];
-  }
-
-  List<String> appBarTitle = const [
-    'خانه',
-    'تراکنش ها',
-    'بودجه',
-    'تحلیل',
-    'پروفایل',
+  static final List<Widget> _screens = [
+    HomeScreen(),
+    Transactionsscreen(),
+    Budgetsscreen(),
+    Insightsscreen(),
+    Profilescreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Constans.background,
-      extendBody: true,
-      body: IndexedStack(index: bottomIndex, children: screen()),
-      bottomNavigationBar: CustomBottomNav(
-        onTap: (index) {
-          activeTab.value = index;
-          setState(() => bottomIndex = index);
-        },
-      ),
+    return ValueListenableBuilder<int>(
+      valueListenable: activeTab,
+      builder: (context, index, _) {
+        final safeIndex = index >= 0 && index < _screens.length ? index : 0;
+
+        return Scaffold(
+          backgroundColor: Constans.background,
+          extendBody: true,
+          body: IndexedStack(index: safeIndex, children: _screens),
+          bottomNavigationBar: const CustomBottomNav(),
+        );
+      },
     );
   }
 }

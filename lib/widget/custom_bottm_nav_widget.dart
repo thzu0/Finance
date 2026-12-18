@@ -1,18 +1,13 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:finance/Constans/constans.dart';
+import 'package:finance/widget/tab_notifier.dart';
 
-class CustomBottomNav extends StatefulWidget {
+class CustomBottomNav extends StatelessWidget {
   const CustomBottomNav({super.key, this.onTap});
 
   final ValueChanged<int>? onTap;
-
-  @override
-  State<CustomBottomNav> createState() => _CustomBottomNavState();
-}
-
-class _CustomBottomNavState extends State<CustomBottomNav> {
-  int _selectedIndex = 0;
 
   static const List<_NavItem> _items = [
     _NavItem(icon: Icons.home_rounded, label: 'خانه'),
@@ -26,62 +21,65 @@ class _CustomBottomNavState extends State<CustomBottomNav> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
-    return SizedBox(
-      height: 120.0,
-      child: ClipRRect(
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(28),
-          topRight: Radius.circular(28),
-        ),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            width: double.infinity,
-            padding: EdgeInsets.only(
-              left: 10,
-              right: 10,
-              top: 10,
-              bottom: 10 + bottomInset,
+    return ValueListenableBuilder<int>(
+      valueListenable: activeTab,
+      builder: (context, selectedIndex, _) {
+        return SizedBox(
+          height: 120.0,
+          child: ClipRRect(
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(28),
+              topRight: Radius.circular(28),
             ),
-            decoration: BoxDecoration(
-              color: Constans.surface.withValues(alpha: 0.55),
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(28),
-                topRight: Radius.circular(28),
-              ),
-              border: Border(
-                top: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  width: 1,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: Container(
+                width: double.infinity,
+                padding: EdgeInsets.only(
+                  left: 10,
+                  right: 10,
+                  top: 10,
+                  bottom: 10 + bottomInset,
+                ),
+                decoration: BoxDecoration(
+                  color: Constans.surface.withValues(alpha: 0.55),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(28),
+                    topRight: Radius.circular(28),
+                  ),
+                  border: Border(
+                    top: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      width: 1,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: List.generate(_items.length, (index) {
+                    final isSelected = index == selectedIndex;
+
+                    return GestureDetector(
+                      onTap: () {
+                        selectAppTab(index);
+                        onTap?.call(index);
+                      },
+                      child: _NavItemWidget(
+                        item: _items[index],
+                        isSelected: isSelected,
+                      ),
+                    );
+                  }),
                 ),
               ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: List.generate(_items.length, (index) {
-                final isSelected = index == _selectedIndex;
-                final item = _items[index];
-
-                return GestureDetector(
-                  onTap: () {
-                    setState(() => _selectedIndex = index);
-                    widget.onTap?.call(index);
-                  },
-                  child: _NavItemWidget(item: item, isSelected: isSelected),
-                );
-              }),
-            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-// ==========================================
-// یه آیتمِ نوار: فقط آیکون داخل پیلِ شیشه‌ایِ متحرک،
-// متن همیشه بیرون از پیل، ثابت، فقط رنگش نرم تغییر می‌کنه
-// ==========================================
 class _NavItemWidget extends StatelessWidget {
   final _NavItem item;
   final bool isSelected;
@@ -91,11 +89,10 @@ class _NavItemWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // فقط آیکون داخل پیل - با انیمیشن نرم بین دو حالت
           AnimatedContainer(
             duration: const Duration(milliseconds: 280),
             curve: Curves.easeOutCubic,
@@ -133,8 +130,6 @@ class _NavItemWidget extends StatelessWidget {
               ),
             ),
           ),
-          // const SizedBox(height: 4),
-          // متن - همیشه همینجا، بیرون از پیل، فقط رنگش نرم عوض می‌شه
           AnimatedDefaultTextStyle(
             duration: const Duration(milliseconds: 280),
             style: TextStyle(
@@ -153,5 +148,6 @@ class _NavItemWidget extends StatelessWidget {
 class _NavItem {
   final IconData icon;
   final String label;
+
   const _NavItem({required this.icon, required this.label});
 }

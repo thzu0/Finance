@@ -1,8 +1,11 @@
+import 'dart:async';
+import 'dart:ui';
+
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:finance/database/database_provider.dart';
-import 'package:finance/services/notification/notification_service.dart';
-import 'dart:ui';
 import 'package:finance/security/service/secure_store.dart';
+import 'package:finance/services/notification/notification_service.dart';
+import 'package:finance/widget/tab_notifier.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -18,30 +21,37 @@ class LocalPushService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  Future<void>? _initializationFuture;
 
-  // کانال Android
   static const String _channelId = 'finance_app_channel';
   static const String _channelName = 'اعلان‌های مالی';
   static const String _channelDesc = 'یادآورها، هشدار بودجه و گزارش‌ها';
 
-  // شناسه‌های ثابت
   static const int idDailyReminder = 100;
   static const int idWeeklyReport = 101;
   static const int idMonthlyReport = 102;
   static const int idBudgetAlert = 103;
   static const int idTips = 104;
 
-  // payloadها
   static const String payloadDaily = 'daily_reminder';
   static const String payloadWeekly = 'weekly_report';
   static const String payloadMonthly = 'monthly_report';
   static const String payloadBudget = 'budget_alert';
   static const String payloadTips = 'tips';
 
-  Future<void> init() async {
-    if (_initialized) return;
+  /// راه‌اندازی سرویس بدون درخواست مجوز.
+  /// این متد در Background Worker نیز قابل استفاده است.
+  Future<void> init() {
+    if (_initialized) {
+      return Future<void>.value();
+    }
 
-    // timezone
+    return _initializationFuture ??= _initialize().whenComplete(() {
+      _initializationFuture = null;
+    });
+  }
+
+  Future<void> _initialize() async {
     tz.initializeTimeZones();
 
     try {
@@ -51,15 +61,14 @@ class LocalPushService {
       tz.setLocalLocation(tz.getLocation('Asia/Tehran'));
     }
 
-    // تنظیمات اولیه
     const androidSettings = AndroidInitializationSettings(
       '@mipmap/ic_launcher',
     );
 
     const iosSettings = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
     );
 
     await _plugin.initialize(
@@ -71,7 +80,6 @@ class LocalPushService {
       onDidReceiveBackgroundNotificationResponse: _onBackgroundTap,
     );
 
-    // کانال Android
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -86,18 +94,49 @@ class LocalPushService {
       ),
     );
 
-    // مجوز Android
+    _initialized = true;
+  }
+
+  /// درخواست مجوز؛ فقط از اجرای اصلی برنامه فراخوانی شود.
+  Future<void> requestPermissions() async {
+    await init();
+
+    final androidPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+
     await androidPlugin?.requestNotificationsPermission();
 
-    // مجوز iOS
     final iosPlugin = _plugin
         .resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin
         >();
 
     await iosPlugin?.requestPermissions(alert: true, badge: true, sound: true);
+  }
 
-    _initialized = true;
+  /// بررسی اینکه آیا برنامه با کلیک روی اعلان باز شده است.
+  /// این متد را فقط از main و در Isolate اصلی اجرا کن.
+  Future<void> handleInitialNotification() async {
+    await init();
+
+    final details = await _plugin.getNotificationAppLaunchDetails();
+
+    if (details?.didNotificationLaunchApp != true) {
+      return;
+    }
+
+    final response = details?.notificationResponse;
+    if (response == null) return;
+
+    final payload = response.payload;
+
+    if (payload != null && payload.isNotEmpty) {
+      openTabForNotification(payload);
+    }
+
+    await _recordTap(response);
   }
 
   // نمایش فوری
@@ -107,6 +146,8 @@ class LocalPushService {
     required String body,
     required String payload,
   }) async {
+    await init();
+
     await _plugin.show(
       id: id,
       title: title,
@@ -125,6 +166,7 @@ class LocalPushService {
     required int hour,
     required int minute,
   }) async {
+    await init();
     await _cancel(id);
 
     final now = tz.TZDateTime.now(tz.local);
@@ -164,6 +206,7 @@ class LocalPushService {
     required int hour,
     required int minute,
   }) async {
+    await init();
     await _cancel(id);
 
     final now = tz.TZDateTime.now(tz.local);
@@ -203,6 +246,7 @@ class LocalPushService {
     required int hour,
     required int minute,
   }) async {
+    await init();
     await _cancel(id);
 
     final now = tz.TZDateTime.now(tz.local);
@@ -240,9 +284,15 @@ class LocalPushService {
   }
 
   // لغو
-  Future<void> cancel(int id) => _cancel(id);
+  Future<void> cancel(int id) async {
+    await init();
+    await _cancel(id);
+  }
 
-  Future<void> cancelAll() => _plugin.cancelAll();
+  Future<void> cancelAll() async {
+    await init();
+    await _plugin.cancelAll();
+  }
 
   Future<void> _cancel(int id) => _plugin.cancel(id: id);
 
@@ -265,12 +315,18 @@ class LocalPushService {
     );
   }
 
-  // کاربر روی نوتیف زد
+  // کلیک اعلان وقتی برنامه در حال اجرا یا پس‌زمینه است.
   static void _onTap(NotificationResponse response) {
-    debugPrint('Notification tapped: ${response.payload}');
-    _recordTap(response);
+    final payload = response.payload;
+
+    if (payload != null && payload.isNotEmpty) {
+      openTabForNotification(payload);
+    }
+
+    unawaited(_recordTap(response));
   }
 
+  // callback مربوط به عملیات پس‌زمینه؛ اینجا نباید تب UI را تغییر دهیم.
   @pragma('vm:entry-point')
   static void _onBackgroundTap(NotificationResponse response) async {
     WidgetsFlutterBinding.ensureInitialized();
@@ -279,7 +335,7 @@ class LocalPushService {
     try {
       await SecureStore.instance.load();
 
-      debugPrint('Notification tapped (background): ${response.payload}');
+      debugPrint('Background notification action: ${response.payload}');
 
       await _recordTap(response);
     } catch (e, stackTrace) {
@@ -290,9 +346,8 @@ class LocalPushService {
 
   /// اطلاعات هر payload: (title, body, type)
   static (String, String, String)? _payloadInfo(String? payload) {
-    if (payload == null) return null;
+    if (payload == null || payload.isEmpty) return null;
 
-    // حالت پویا: "weekly|عنوان|متن"
     final parts = payload.split('|');
 
     if (parts.length == 3) {
@@ -306,7 +361,6 @@ class LocalPushService {
       return (title, body, type);
     }
 
-    // حالت قدیمی
     final type = _typeForPayload(payload);
     if (type == null) return null;
 
@@ -368,7 +422,6 @@ class LocalPushService {
     final (title, body, type) = info;
 
     try {
-      // اگر همین نوع در ۵ دقیقه گذشته ثبت شده، دوباره ثبت نکن
       final recent =
           await (database.select(database.notifications)
                 ..where((n) => n.type.equals(type))
@@ -383,7 +436,7 @@ class LocalPushService {
 
       await NotificationService.create(title: title, body: body, type: type);
     } catch (e) {
-      debugPrint('Failed to record notification tap: $e');
+      debugPrint('Failed to record notification: $e');
     }
   }
 }

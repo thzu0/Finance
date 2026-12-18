@@ -9,6 +9,7 @@ import 'package:finance/services/notification/tips_service.dart';
 
 import 'package:finance/database/transaction_repository.dart';
 import 'package:finance/utils/farsi_number_extensions.dart';
+import 'package:finance/services/notification/budget_alert_service.dart';
 
 import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 
@@ -286,7 +287,7 @@ class NotificationScheduler {
     if (!_s.get<bool>('notif_enabled', true)) return;
     if (!_s.get<bool>('notif_budget_alert', true)) return;
 
-    // TODO: منطق چک بودجه — با اسکیمای واقعی دیتابیس پر شود
+    await BudgetAlertService.checkAll();
   }
 
   Future<void> notifyBudgetReached(String categoryName, double percent) async {

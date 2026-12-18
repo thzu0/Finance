@@ -1,7 +1,48 @@
 import 'package:drift/drift.dart';
 import 'package:persian_datetime_picker/persian_datetime_picker.dart';
+
 import 'app_database.dart';
 import 'database_provider.dart';
+
+/// بازه مؤثر بودجه به شکل [start, endExclusive).
+///
+/// در بودجه ماهانه، ابتدا و انتهای ماه شمسی محاسبه می‌شود.
+/// در بودجه سفارشی، کل روز شروع و پایان در بازه قرار می‌گیرند.
+(DateTime, DateTime) budgetEffectiveRange(Budget budget) {
+  if (budget.period == 'monthly' || budget.period == 'month') {
+    final j = Jalali.fromDateTime(budget.startDate);
+    final start = Jalali(j.year, j.month, 1).toDateTime();
+
+    final nextMonth = j.month == 12
+        ? Jalali(j.year + 1, 1, 1)
+        : Jalali(j.year, j.month + 1, 1);
+
+    return (start, nextMonth.toDateTime());
+  }
+
+  final start = DateTime(
+    budget.startDate.year,
+    budget.startDate.month,
+    budget.startDate.day,
+  );
+
+  final rawEnd = budget.endDate ?? budget.startDate;
+
+  final endExclusive = DateTime(
+    rawEnd.year,
+    rawEnd.month,
+    rawEnd.day,
+  ).add(const Duration(days: 1));
+
+  return (start, endExclusive);
+}
+
+/// آیا بودجه در تاریخ مشخص فعال است؟
+bool isBudgetActiveOnDate(Budget budget, DateTime date) {
+  final (start, endExclusive) = budgetEffectiveRange(budget);
+
+  return !date.isBefore(start) && date.isBefore(endExclusive);
+}
 
 Future<int> addBudget({
   required int categoryId,
@@ -21,12 +62,11 @@ Future<int> addBudget({
           endDate: Value(endDate),
         ),
       );
+
   budgetsTicker.value++;
   return id;
 }
 
-// ← تابع جدید: به‌جای ساختن یه ردیف جدید، یه بودجه‌ی موجود رو
-// آپدیت می‌کنه (برای صفحه‌ی ویرایش لازمه).
 Future<void> updateBudget({
   required int id,
   required int categoryId,
@@ -46,11 +86,13 @@ Future<void> updateBudget({
       endDate: Value(endDate),
     ),
   );
+
   budgetsTicker.value++;
 }
 
 Future<void> deleteBudget(int id) async {
   await (database.delete(database.budgets)..where((b) => b.id.equals(id))).go();
+
   budgetsTicker.value++;
 }
 
@@ -66,63 +108,57 @@ class BudgetWithSpent {
   });
 }
 
-(DateTime, DateTime) _effectiveRange(Budget b) {
-  if (b.period == 'monthly') {
-    final j = Jalali.fromDateTime(b.startDate);
-    final jFirstDay = Jalali(j.year, j.month, 1);
-    final start = jFirstDay.toDateTime();
-    final lastDay = jFirstDay.monthLength;
-    final end = Jalali(
-      j.year,
-      j.month,
-      lastDay,
-    ).toDateTime().add(const Duration(hours: 23, minutes: 59, seconds: 59));
-    return (start, end);
-  } else {
-    final end = b.endDate ?? b.startDate;
-    return (b.startDate, end);
-  }
-}
-
+/// بودجه‌هایی که با ماه شمسی انتخاب‌شده هم‌پوشانی دارند.
+///
+/// محاسبه هزینه در بازه نیمه‌باز انجام می‌شود:
+/// تاریخ شروع شامل است، تاریخ پایان انحصاری است.
 Future<List<BudgetWithSpent>> getBudgetsForMonth(int jYear, int jMonth) async {
-  final jFirstDay = Jalali(jYear, jMonth, 1);
-  final monthStart = jFirstDay.toDateTime();
-  final lastDay = jFirstDay.monthLength;
-  final monthEnd = Jalali(
-    jYear,
-    jMonth,
-    lastDay,
-  ).toDateTime().add(const Duration(hours: 23, minutes: 59, seconds: 59));
+  final firstDay = Jalali(jYear, jMonth, 1);
+  final monthStart = firstDay.toDateTime();
 
-  final rows = await (database.select(database.budgets).join([
+  final nextMonth = jMonth == 12
+      ? Jalali(jYear + 1, 1, 1)
+      : Jalali(jYear, jMonth + 1, 1);
+
+  final monthEndExclusive = nextMonth.toDateTime();
+
+  final rows = await database.select(database.budgets).join([
     innerJoin(
       database.categories,
       database.categories.id.equalsExp(database.budgets.categoryId),
     ),
-  ])).get();
+  ]).get();
 
   final result = <BudgetWithSpent>[];
 
   for (final row in rows) {
-    final b = row.readTable(database.budgets);
-    final c = row.readTable(database.categories);
+    final budget = row.readTable(database.budgets);
+    final category = row.readTable(database.categories);
 
-    final (start, end) = _effectiveRange(b);
+    final (start, endExclusive) = budgetEffectiveRange(budget);
 
-    final overlaps = start.isBefore(monthEnd) && end.isAfter(monthStart);
+    // فقط بودجه‌هایی که با ماه انتخاب‌شده هم‌پوشانی دارند.
+    final overlaps =
+        start.isBefore(monthEndExclusive) && endExclusive.isAfter(monthStart);
+
     if (!overlaps) continue;
+
+    if (!endExclusive.isAfter(start)) continue;
 
     final sumQuery = database.selectOnly(database.transactions)
       ..addColumns([database.transactions.amount.sum()])
-      ..where(database.transactions.categoryId.equals(b.categoryId ?? -1))
+      ..where(database.transactions.categoryId.equals(budget.categoryId ?? -1))
       ..where(database.transactions.type.equals('expense'))
       ..where(database.transactions.date.isBiggerOrEqualValue(start))
-      ..where(database.transactions.date.isSmallerOrEqualValue(end));
+      ..where(database.transactions.date.isSmallerThanValue(endExclusive));
 
     final sumRow = await sumQuery.getSingleOrNull();
+
     final spent = sumRow?.read(database.transactions.amount.sum()) ?? 0.0;
 
-    result.add(BudgetWithSpent(budget: b, category: c, spent: spent));
+    result.add(
+      BudgetWithSpent(budget: budget, category: category, spent: spent),
+    );
   }
 
   return result;

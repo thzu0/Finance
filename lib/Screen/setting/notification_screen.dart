@@ -5,6 +5,8 @@ import 'package:finance/Screen/setting/notification_history_screen.dart'
 
 import 'package:finance/database/app_setting.dart';
 
+import 'package:finance/services/background/background_task_dispatcher.dart'
+    show taskCheckBudget;
 import 'package:finance/services/notification/notification_history.dart';
 import 'package:finance/services/notification/notification_scheduler.dart';
 
@@ -13,6 +15,7 @@ import 'package:finance/widget/glass_box_widget.dart';
 
 import 'package:flutter/material.dart';
 import 'package:page_transition/page_transition.dart';
+import 'package:workmanager/workmanager.dart';
 
 class Notificationsscreen extends StatefulWidget {
   const Notificationsscreen({super.key});
@@ -39,6 +42,54 @@ class _NotificationsscreenState extends State<Notificationsscreen> {
       '${_hour.toString().padLeft(2, '0')}:${_minute.toString().padLeft(2, '0')}'
           .farsiNumber;
 
+  /// هماهنگ‌سازی Worker بررسی بودجه با تنظیمات کاربر.
+  ///
+  /// این Worker فقط وقتی لازم است که هم اعلان‌ها و هم
+  /// هشدار بودجه روشن باشند.
+  Future<void> _syncBudgetWorker() async {
+    final shouldRun = _enabled && _budgetAlert;
+
+    try {
+      if (shouldRun) {
+        await Workmanager().registerPeriodicTask(
+          taskCheckBudget,
+          taskCheckBudget,
+          frequency: const Duration(minutes: 15),
+          constraints: Constraints(networkType: NetworkType.notRequired),
+        );
+
+        debugPrint('[Notifications] Budget Worker registered');
+      } else {
+        await Workmanager().cancelByUniqueName(taskCheckBudget);
+
+        debugPrint('[Notifications] Budget Worker cancelled');
+      }
+    } catch (e, stackTrace) {
+      debugPrint('[Notifications] Budget Worker sync failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
+  /// تغییر وضعیت کلی اعلان‌ها
+  Future<void> _setGlobalNotifications(bool enabled) async {
+    await _s.set('notif_enabled', enabled);
+
+    try {
+      if (enabled) {
+        await NotificationScheduler.instance.syncAll();
+      } else {
+        // لغو اعلان‌های زمان‌بندی‌شده و نمایش‌داده‌شده
+        await LocalPushService.instance.cancelAll();
+      }
+    } catch (e, stackTrace) {
+      debugPrint('[Notifications] Global notification update failed: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+
+    // حتی اگر لغو اعلان‌ها خطا داد، وضعیت Worker را جداگانه هماهنگ کن.
+    await _syncBudgetWorker();
+  }
+
   Future<void> _pickTime() async {
     final t = await showTimePicker(
       context: context,
@@ -50,15 +101,17 @@ class _NotificationsscreenState extends State<Notificationsscreen> {
         child: child!,
       ),
     );
+
     if (t == null || !mounted) return;
+
     setState(() {
       _hour = t.hour;
       _minute = t.minute;
     });
+
     await _s.set('notif_daily_hour', _hour);
     await _s.set('notif_daily_minute', _minute);
 
-    // 🆕 زمان‌بندی مجدد یادآور روزانه
     await NotificationScheduler.instance.syncDailyReminder();
   }
 
@@ -88,13 +141,7 @@ class _NotificationsscreenState extends State<Notificationsscreen> {
               value: _enabled,
               onChanged: (v) async {
                 setState(() => _enabled = v);
-                await _s.set('notif_enabled', v);
-                // 🆕 اگه روشن شد همه‌ی زمان‌بندی‌ها رو ثبت کن، اگه خاموش شد همه رو لغو کن
-                if (v) {
-                  await NotificationScheduler.instance.syncAll();
-                } else {
-                  await LocalPushService.instance.cancelAll();
-                }
+                await _setGlobalNotifications(v);
               },
             ),
             GlassTile(
@@ -105,7 +152,6 @@ class _NotificationsscreenState extends State<Notificationsscreen> {
             ),
           ],
         ),
-
         Opacity(
           opacity: _enabled ? 1 : 0.4,
           child: IgnorePointer(
@@ -124,7 +170,7 @@ class _NotificationsscreenState extends State<Notificationsscreen> {
                       onChanged: (v) async {
                         setState(() => _daily = v);
                         await _s.set('notif_daily', v);
-                        // 🆕
+
                         await NotificationScheduler.instance
                             .syncDailyReminder();
                       },
@@ -152,6 +198,8 @@ class _NotificationsscreenState extends State<Notificationsscreen> {
                       onChanged: (v) async {
                         setState(() => _budgetAlert = v);
                         await _s.set('notif_budget_alert', v);
+
+                        await _syncBudgetWorker();
                       },
                     ),
                     GlassSwitchTile(
@@ -162,7 +210,8 @@ class _NotificationsscreenState extends State<Notificationsscreen> {
                       onChanged: (v) async {
                         setState(() => _tips = v);
                         await _s.set('notif_tips', v);
-                        await NotificationScheduler.instance.syncTips(); // 🆕
+
+                        await NotificationScheduler.instance.syncTips();
                       },
                     ),
                   ],
@@ -178,7 +227,7 @@ class _NotificationsscreenState extends State<Notificationsscreen> {
                       onChanged: (v) async {
                         setState(() => _weekly = v);
                         await _s.set('notif_weekly', v);
-                        // 🆕
+
                         await NotificationScheduler.instance.syncWeeklyReport();
                       },
                     ),
@@ -190,7 +239,7 @@ class _NotificationsscreenState extends State<Notificationsscreen> {
                       onChanged: (v) async {
                         setState(() => _monthly = v);
                         await _s.set('notif_monthly', v);
-                        // 🆕
+
                         await NotificationScheduler.instance
                             .syncMonthlyReport();
                       },
