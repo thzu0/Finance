@@ -1,8 +1,6 @@
 import 'package:finance/database/app_database.dart';
-
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/database/budget_repository.dart';
-import 'package:finance/database/database_provider.dart';
 
 import 'package:finance/services/notification/notification_history.dart';
 import 'package:finance/services/notification/notification_service.dart';
@@ -17,20 +15,18 @@ class BudgetAlertService {
 
   static const _kEnabled = 'notif_enabled';
   static const _kBudgetAlert = 'notif_budget_alert';
-  static const _kSent = 'budget_alerts_sent';
 
   static const _warnLevel = 80;
   static const _overLevel = 100;
 
-  // جلوگیری از اجرای هم‌زمان یک هشدار در همین Isolate.
+  // جلوگیری از اجرای هم‌زمان در همین Isolate.
+  // جلوگیری بین Isolateها توسط Unique Index دیتابیس انجام می‌شود.
   static final Set<String> _inFlight = {};
 
-  /// بررسی بودجه مربوط به یک دسته بعد از ثبت هزینه.
   static Future<void> check({required int categoryId}) async {
     await _check(categoryId: categoryId);
   }
 
-  /// بررسی تمام بودجه‌های فعال؛ مخصوص Background Worker.
   static Future<void> checkAll() async {
     await _check();
   }
@@ -49,12 +45,11 @@ class BudgetAlertService {
 
       final rows = await getBudgetsForMonth(jalali.year, jalali.month);
 
-      // بودجه‌های فعال در همین لحظه.
       final activeRows = rows
           .where((row) => isBudgetActiveOnDate(row.budget, now))
           .toList();
 
-      // هشدار بودجه هر دسته.
+      // هشدار بودجه هر دسته
       for (final row in activeRows) {
         if (categoryId != null && row.budget.categoryId != categoryId) {
           continue;
@@ -74,8 +69,7 @@ class BudgetAlertService {
         );
       }
 
-      // هشدار بودجه کل.
-      // حتی در check(categoryId)، مجموع تمام بودجه‌های فعال بررسی می‌شود.
+      // هشدار بودجه کل
       if (activeRows.length >= 2) {
         final totalLimit = activeRows.fold<double>(
           0,
@@ -112,7 +106,6 @@ class BudgetAlertService {
     }
   }
 
-  /// شناسه دوره برای جلوگیری از تکرار هشدار.
   static String _periodIdentity(Budget budget) {
     if (budget.period == 'monthly' || budget.period == 'month') {
       final j = Jalali.fromDateTime(budget.startDate);
@@ -166,28 +159,11 @@ class BudgetAlertService {
     required int level,
     required int percent,
   }) async {
-    // کلید یکتا برای بودجه، دوره و سطح هشدار.
     final key = 'budget:$idKey:$level';
 
     if (!_inFlight.add(key)) return;
 
     try {
-      final settings = AppSettings.instance;
-
-      final sent = settings
-          .get<List<dynamic>>(_kSent, [])
-          .map((value) => value.toString())
-          .toList();
-
-      if (sent.contains(key)) return;
-
-      // اگر سابقه اعلان قبلاً ایجاد شده باشد، دوباره درج نمی‌کنیم.
-      final existing =
-          await (database.select(database.notifications)
-                ..where((n) => n.payload.equals(key))
-                ..limit(1))
-              .get();
-
       final over = level >= _overLevel;
       final p = percent.toString().farsiNumber;
 
@@ -197,34 +173,39 @@ class BudgetAlertService {
           ? '$label رو رد کردی (٪$p مصرف)'
           : '٪$p از $label رو مصرف کردی';
 
-      // تاریخچه فقط در صورت نبود سابقه ایجاد می‌شود.
-      if (existing.isEmpty) {
-        await NotificationService.create(
-          title: title,
-          body: body,
-          type: 'budget',
-          payload: key,
-        );
-      }
-
-      // payload عمومی برای هدایت کلیک به تب بودجه.
-      await LocalPushService.instance.showNow(
-        id: pushId,
+      // رزرو رویداد در دیتابیس.
+      // legacyPayload برای شناسایی تاریخچه نسخه‌های قبلی است.
+      final reservationId = await NotificationService.reserveForDelivery(
         title: title,
         body: body,
-        payload: LocalPushService.payloadBudget,
+        type: 'budget',
+        dedupeKey: key,
+        payload: key,
+        legacyPayload: key,
       );
 
-      // فقط بعد از موفقیت نمایش اعلان، کلید ارسال‌شده ذخیره می‌شود.
-      if (!sent.contains(key)) {
-        sent.add(key);
+      // رویداد قبلاً ثبت یا رزرو شده است.
+      if (reservationId == null) return;
 
-        // فهرست را محدود نگه می‌داریم.
-        if (sent.length > 500) {
-          sent.removeRange(0, sent.length - 500);
-        }
+      try {
+        await LocalPushService.instance.showNow(
+          id: pushId,
+          title: title,
+          body: body,
+          payload: LocalPushService.payloadBudget,
+        );
 
-        await settings.set(_kSent, sent);
+        await NotificationService.setDeliveryStatus(
+          id: reservationId,
+          status: 'sent',
+        );
+      } catch (e) {
+        await NotificationService.setDeliveryStatus(
+          id: reservationId,
+          status: 'failed',
+        );
+
+        rethrow;
       }
     } finally {
       _inFlight.remove(key);

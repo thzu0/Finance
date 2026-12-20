@@ -26,11 +26,10 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   /// فقط برای ساخت دیتابیس مستقل در تست‌ها.
-  /// این سازنده نباید در اجرای عادی برنامه استفاده شود.
   AppDatabase.forTesting(QueryExecutor executor) : super(executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -40,8 +39,8 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(transactions, transactions.bankName);
         await m.addColumn(transactions, transactions.accountLast4);
         await m.addColumn(transactions, transactions.balanceAfterRial);
-        await m.addColumn(transactions, transactions.smsId);
 
+        await m.addColumn(transactions, transactions.smsId);
         await m.createIndex(transactionsSmsId);
 
         await customStatement(
@@ -52,6 +51,25 @@ class AppDatabase extends _$AppDatabase {
 
       if (from < 3) {
         await m.createTable(unparsedSmsMessages);
+      }
+
+      // Migration نسخه ۴:
+      // اضافه شدن شناسه یکتای رویداد و وضعیت ارسال اعلان‌ها.
+      // Migration نسخه ۴
+      if (from < 4) {
+        await customStatement(
+          'ALTER TABLE notifications ADD COLUMN dedupe_key TEXT',
+        );
+
+        await customStatement(
+          "ALTER TABLE notifications "
+          "ADD COLUMN delivery_status TEXT NOT NULL DEFAULT 'sent'",
+        );
+
+        await customStatement(
+          'CREATE UNIQUE INDEX IF NOT EXISTS '
+          'notifications_dedupe_key ON notifications (dedupe_key)',
+        );
       }
     },
   );

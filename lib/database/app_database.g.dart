@@ -379,9 +379,6 @@ class $TransactionsTable extends Transactions
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES categories (id)',
-    ),
   );
   static const VerificationMeta _dateMeta = const VerificationMeta('date');
   @override
@@ -645,7 +642,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   /// مانده‌ی بعد از تراکنش (ریال)
   final int? balanceAfterRial;
 
-  /// ترکیب فرستنده + زمان + هش متن پیامک (یکتا؛ چند NULL مجازه)
+  /// ترکیب فرستنده + زمان + هش متن پیامک
   final String? smsId;
   const Transaction({
     required this.id,
@@ -1031,9 +1028,6 @@ class $BudgetsTable extends Budgets with TableInfo<$BudgetsTable, Budget> {
     true,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES categories (id)',
-    ),
   );
   static const VerificationMeta _amountMeta = const VerificationMeta('amount');
   @override
@@ -1462,6 +1456,29 @@ class $NotificationsTable extends Notifications
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _dedupeKeyMeta = const VerificationMeta(
+    'dedupeKey',
+  );
+  @override
+  late final GeneratedColumn<String> dedupeKey = GeneratedColumn<String>(
+    'dedupe_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deliveryStatusMeta = const VerificationMeta(
+    'deliveryStatus',
+  );
+  @override
+  late final GeneratedColumn<String> deliveryStatus = GeneratedColumn<String>(
+    'delivery_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('sent'),
+  );
   static const VerificationMeta _isReadMeta = const VerificationMeta('isRead');
   @override
   late final GeneratedColumn<bool> isRead = GeneratedColumn<bool>(
@@ -1493,6 +1510,8 @@ class $NotificationsTable extends Notifications
     body,
     type,
     payload,
+    dedupeKey,
+    deliveryStatus,
     isRead,
     createdAt,
   ];
@@ -1541,6 +1560,21 @@ class $NotificationsTable extends Notifications
         payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
       );
     }
+    if (data.containsKey('dedupe_key')) {
+      context.handle(
+        _dedupeKeyMeta,
+        dedupeKey.isAcceptableOrUnknown(data['dedupe_key']!, _dedupeKeyMeta),
+      );
+    }
+    if (data.containsKey('delivery_status')) {
+      context.handle(
+        _deliveryStatusMeta,
+        deliveryStatus.isAcceptableOrUnknown(
+          data['delivery_status']!,
+          _deliveryStatusMeta,
+        ),
+      );
+    }
     if (data.containsKey('is_read')) {
       context.handle(
         _isReadMeta,
@@ -1584,6 +1618,14 @@ class $NotificationsTable extends Notifications
         DriftSqlType.string,
         data['${effectivePrefix}payload'],
       ),
+      dedupeKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}dedupe_key'],
+      ),
+      deliveryStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}delivery_status'],
+      )!,
       isRead: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_read'],
@@ -1603,20 +1645,27 @@ class $NotificationsTable extends Notifications
 
 class AppNotification extends DataClass implements Insertable<AppNotification> {
   final int id;
-
-  /// عنوان کوتاه (مثلاً: «هشدار بودجه»)
   final String title;
-
-  /// متن کامل اعلان
   final String body;
 
-  /// نوع اعلان: 'budget' | 'sms' | 'daily' | 'weekly' | 'monthly' | 'tips' | 'system'
+  /// نوع اعلان: budget / sms / daily / weekly / monthly / tips / system
   final String type;
 
-  /// اطلاعات اضافی (مثلاً id تراکنش یا دسته) — به‌صورت JSON
+  /// اطلاعات اضافی اعلان، مانند JSON یا شناسه بودجه
   final String? payload;
 
-  /// خونده شده یا نه
+  /// شناسه یکتای رویداد برای جلوگیری از ثبت و ارسال تکراری
+  /// برای اعلان‌های قدیمی و اعلان‌های بدون شناسه، NULL می‌ماند.
+  final String? dedupeKey;
+
+  /// pending: رزرو شده و هنوز ارسال تأیید نشده
+  /// sent: ارسال با موفقیت به پلاگین سیستم‌عامل تحویل شده
+  /// failed: تلاش برای ارسال ناموفق بوده
+  ///
+  /// رکوردهای قدیمی به‌صورت پیش‌فرض sent در نظر گرفته می‌شوند.
+  final String deliveryStatus;
+
+  /// خوانده شده یا نه
   final bool isRead;
   final DateTime createdAt;
   const AppNotification({
@@ -1625,6 +1674,8 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
     required this.body,
     required this.type,
     this.payload,
+    this.dedupeKey,
+    required this.deliveryStatus,
     required this.isRead,
     required this.createdAt,
   });
@@ -1638,6 +1689,10 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
     if (!nullToAbsent || payload != null) {
       map['payload'] = Variable<String>(payload);
     }
+    if (!nullToAbsent || dedupeKey != null) {
+      map['dedupe_key'] = Variable<String>(dedupeKey);
+    }
+    map['delivery_status'] = Variable<String>(deliveryStatus);
     map['is_read'] = Variable<bool>(isRead);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -1652,6 +1707,10 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
       payload: payload == null && nullToAbsent
           ? const Value.absent()
           : Value(payload),
+      dedupeKey: dedupeKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dedupeKey),
+      deliveryStatus: Value(deliveryStatus),
       isRead: Value(isRead),
       createdAt: Value(createdAt),
     );
@@ -1668,6 +1727,8 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
       body: serializer.fromJson<String>(json['body']),
       type: serializer.fromJson<String>(json['type']),
       payload: serializer.fromJson<String?>(json['payload']),
+      dedupeKey: serializer.fromJson<String?>(json['dedupeKey']),
+      deliveryStatus: serializer.fromJson<String>(json['deliveryStatus']),
       isRead: serializer.fromJson<bool>(json['isRead']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -1681,6 +1742,8 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
       'body': serializer.toJson<String>(body),
       'type': serializer.toJson<String>(type),
       'payload': serializer.toJson<String?>(payload),
+      'dedupeKey': serializer.toJson<String?>(dedupeKey),
+      'deliveryStatus': serializer.toJson<String>(deliveryStatus),
       'isRead': serializer.toJson<bool>(isRead),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -1692,6 +1755,8 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
     String? body,
     String? type,
     Value<String?> payload = const Value.absent(),
+    Value<String?> dedupeKey = const Value.absent(),
+    String? deliveryStatus,
     bool? isRead,
     DateTime? createdAt,
   }) => AppNotification(
@@ -1700,6 +1765,8 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
     body: body ?? this.body,
     type: type ?? this.type,
     payload: payload.present ? payload.value : this.payload,
+    dedupeKey: dedupeKey.present ? dedupeKey.value : this.dedupeKey,
+    deliveryStatus: deliveryStatus ?? this.deliveryStatus,
     isRead: isRead ?? this.isRead,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -1710,6 +1777,10 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
       body: data.body.present ? data.body.value : this.body,
       type: data.type.present ? data.type.value : this.type,
       payload: data.payload.present ? data.payload.value : this.payload,
+      dedupeKey: data.dedupeKey.present ? data.dedupeKey.value : this.dedupeKey,
+      deliveryStatus: data.deliveryStatus.present
+          ? data.deliveryStatus.value
+          : this.deliveryStatus,
       isRead: data.isRead.present ? data.isRead.value : this.isRead,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -1723,6 +1794,8 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
           ..write('body: $body, ')
           ..write('type: $type, ')
           ..write('payload: $payload, ')
+          ..write('dedupeKey: $dedupeKey, ')
+          ..write('deliveryStatus: $deliveryStatus, ')
           ..write('isRead: $isRead, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -1730,8 +1803,17 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, title, body, type, payload, isRead, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    title,
+    body,
+    type,
+    payload,
+    dedupeKey,
+    deliveryStatus,
+    isRead,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1741,6 +1823,8 @@ class AppNotification extends DataClass implements Insertable<AppNotification> {
           other.body == this.body &&
           other.type == this.type &&
           other.payload == this.payload &&
+          other.dedupeKey == this.dedupeKey &&
+          other.deliveryStatus == this.deliveryStatus &&
           other.isRead == this.isRead &&
           other.createdAt == this.createdAt);
 }
@@ -1751,6 +1835,8 @@ class NotificationsCompanion extends UpdateCompanion<AppNotification> {
   final Value<String> body;
   final Value<String> type;
   final Value<String?> payload;
+  final Value<String?> dedupeKey;
+  final Value<String> deliveryStatus;
   final Value<bool> isRead;
   final Value<DateTime> createdAt;
   const NotificationsCompanion({
@@ -1759,6 +1845,8 @@ class NotificationsCompanion extends UpdateCompanion<AppNotification> {
     this.body = const Value.absent(),
     this.type = const Value.absent(),
     this.payload = const Value.absent(),
+    this.dedupeKey = const Value.absent(),
+    this.deliveryStatus = const Value.absent(),
     this.isRead = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
@@ -1768,6 +1856,8 @@ class NotificationsCompanion extends UpdateCompanion<AppNotification> {
     required String body,
     required String type,
     this.payload = const Value.absent(),
+    this.dedupeKey = const Value.absent(),
+    this.deliveryStatus = const Value.absent(),
     this.isRead = const Value.absent(),
     required DateTime createdAt,
   }) : title = Value(title),
@@ -1780,6 +1870,8 @@ class NotificationsCompanion extends UpdateCompanion<AppNotification> {
     Expression<String>? body,
     Expression<String>? type,
     Expression<String>? payload,
+    Expression<String>? dedupeKey,
+    Expression<String>? deliveryStatus,
     Expression<bool>? isRead,
     Expression<DateTime>? createdAt,
   }) {
@@ -1789,6 +1881,8 @@ class NotificationsCompanion extends UpdateCompanion<AppNotification> {
       if (body != null) 'body': body,
       if (type != null) 'type': type,
       if (payload != null) 'payload': payload,
+      if (dedupeKey != null) 'dedupe_key': dedupeKey,
+      if (deliveryStatus != null) 'delivery_status': deliveryStatus,
       if (isRead != null) 'is_read': isRead,
       if (createdAt != null) 'created_at': createdAt,
     });
@@ -1800,6 +1894,8 @@ class NotificationsCompanion extends UpdateCompanion<AppNotification> {
     Value<String>? body,
     Value<String>? type,
     Value<String?>? payload,
+    Value<String?>? dedupeKey,
+    Value<String>? deliveryStatus,
     Value<bool>? isRead,
     Value<DateTime>? createdAt,
   }) {
@@ -1809,6 +1905,8 @@ class NotificationsCompanion extends UpdateCompanion<AppNotification> {
       body: body ?? this.body,
       type: type ?? this.type,
       payload: payload ?? this.payload,
+      dedupeKey: dedupeKey ?? this.dedupeKey,
+      deliveryStatus: deliveryStatus ?? this.deliveryStatus,
       isRead: isRead ?? this.isRead,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -1832,6 +1930,12 @@ class NotificationsCompanion extends UpdateCompanion<AppNotification> {
     if (payload.present) {
       map['payload'] = Variable<String>(payload.value);
     }
+    if (dedupeKey.present) {
+      map['dedupe_key'] = Variable<String>(dedupeKey.value);
+    }
+    if (deliveryStatus.present) {
+      map['delivery_status'] = Variable<String>(deliveryStatus.value);
+    }
     if (isRead.present) {
       map['is_read'] = Variable<bool>(isRead.value);
     }
@@ -1849,6 +1953,8 @@ class NotificationsCompanion extends UpdateCompanion<AppNotification> {
           ..write('body: $body, ')
           ..write('type: $type, ')
           ..write('payload: $payload, ')
+          ..write('dedupeKey: $dedupeKey, ')
+          ..write('deliveryStatus: $deliveryStatus, ')
           ..write('isRead: $isRead, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -2004,7 +2110,7 @@ class $UnparsedSmsMessagesTable extends UnparsedSmsMessages
 class UnparsedSms extends DataClass implements Insertable<UnparsedSms> {
   final int id;
 
-  /// همون smsId تراکنش‌ها (فرستنده + زمان + هش متن)؛ برای جلوگیری از تکرار
+  /// همان smsId تراکنش‌ها؛ برای جلوگیری از تکرار
   final String smsId;
   final String sender;
   final String body;
@@ -2214,6 +2320,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'transactions_sms_id',
     'CREATE UNIQUE INDEX transactions_sms_id ON transactions (sms_id)',
   );
+  late final Index notificationsDedupeKey = Index(
+    'notifications_dedupe_key',
+    'CREATE UNIQUE INDEX notifications_dedupe_key ON notifications (dedupe_key)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2225,6 +2335,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     notifications,
     unparsedSmsMessages,
     transactionsSmsId,
+    notificationsDedupeKey,
   ];
 }
 
@@ -2244,48 +2355,6 @@ typedef $$CategoriesTableUpdateCompanionBuilder =
       Value<String> color,
       Value<String> type,
     });
-
-final class $$CategoriesTableReferences
-    extends BaseReferences<_$AppDatabase, $CategoriesTable, Category> {
-  $$CategoriesTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static MultiTypedResultKey<$TransactionsTable, List<Transaction>>
-  _transactionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
-    db.transactions,
-    aliasName: 'categories__id__transactions__category_id',
-  );
-
-  $$TransactionsTableProcessedTableManager get transactionsRefs {
-    final manager = $$TransactionsTableTableManager(
-      $_db,
-      $_db.transactions,
-    ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_transactionsRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<$BudgetsTable, List<Budget>> _budgetsRefsTable(
-    _$AppDatabase db,
-  ) => MultiTypedResultKey.fromTable(
-    db.budgets,
-    aliasName: 'categories__id__budgets__category_id',
-  );
-
-  $$BudgetsTableProcessedTableManager get budgetsRefs {
-    final manager = $$BudgetsTableTableManager(
-      $_db,
-      $_db.budgets,
-    ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_budgetsRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
 
 class $$CategoriesTableFilterComposer
     extends Composer<_$AppDatabase, $CategoriesTable> {
@@ -2320,56 +2389,6 @@ class $$CategoriesTableFilterComposer
     column: $table.type,
     builder: (column) => ColumnFilters(column),
   );
-
-  Expression<bool> transactionsRefs(
-    Expression<bool> Function($$TransactionsTableFilterComposer f) f,
-  ) {
-    final $$TransactionsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.transactions,
-      getReferencedColumn: (t) => t.categoryId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TransactionsTableFilterComposer(
-            $db: $db,
-            $table: $db.transactions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<bool> budgetsRefs(
-    Expression<bool> Function($$BudgetsTableFilterComposer f) f,
-  ) {
-    final $$BudgetsTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.budgets,
-      getReferencedColumn: (t) => t.categoryId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$BudgetsTableFilterComposer(
-            $db: $db,
-            $table: $db.budgets,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
 }
 
 class $$CategoriesTableOrderingComposer
@@ -2430,56 +2449,6 @@ class $$CategoriesTableAnnotationComposer
 
   GeneratedColumn<String> get type =>
       $composableBuilder(column: $table.type, builder: (column) => column);
-
-  Expression<T> transactionsRefs<T extends Object>(
-    Expression<T> Function($$TransactionsTableAnnotationComposer a) f,
-  ) {
-    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.transactions,
-      getReferencedColumn: (t) => t.categoryId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$TransactionsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.transactions,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<T> budgetsRefs<T extends Object>(
-    Expression<T> Function($$BudgetsTableAnnotationComposer a) f,
-  ) {
-    final $$BudgetsTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.budgets,
-      getReferencedColumn: (t) => t.categoryId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$BudgetsTableAnnotationComposer(
-            $db: $db,
-            $table: $db.budgets,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
 }
 
 class $$CategoriesTableTableManager
@@ -2493,9 +2462,9 @@ class $$CategoriesTableTableManager
           $$CategoriesTableAnnotationComposer,
           $$CategoriesTableCreateCompanionBuilder,
           $$CategoriesTableUpdateCompanionBuilder,
-          (Category, $$CategoriesTableReferences),
+          (Category, BaseReferences<_$AppDatabase, $CategoriesTable, Category>),
           Category,
-          PrefetchHooks Function({bool transactionsRefs, bool budgetsRefs})
+          PrefetchHooks Function()
         > {
   $$CategoriesTableTableManager(_$AppDatabase db, $CategoriesTable table)
     : super(
@@ -2537,70 +2506,9 @@ class $$CategoriesTableTableManager
                 type: type,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$CategoriesTable, Category>(table),
-                  $$CategoriesTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback:
-              ({transactionsRefs = false, budgetsRefs = false}) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [
-                    if (transactionsRefs) db.transactions,
-                    if (budgetsRefs) db.budgets,
-                  ],
-                  addJoins: null,
-                  getPrefetchedDataCallback: (items) async {
-                    return [
-                      if (transactionsRefs)
-                        await $_getPrefetchedData<
-                          Category,
-                          $CategoriesTable,
-                          Transaction
-                        >(
-                          currentTable: table,
-                          referencedTable: $$CategoriesTableReferences
-                              ._transactionsRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$CategoriesTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).transactionsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.categoryId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                      if (budgetsRefs)
-                        await $_getPrefetchedData<
-                          Category,
-                          $CategoriesTable,
-                          Budget
-                        >(
-                          currentTable: table,
-                          referencedTable: $$CategoriesTableReferences
-                              ._budgetsRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$CategoriesTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).budgetsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.categoryId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                    ];
-                  },
-                );
-              },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -2615,9 +2523,9 @@ typedef $$CategoriesTableProcessedTableManager =
       $$CategoriesTableAnnotationComposer,
       $$CategoriesTableCreateCompanionBuilder,
       $$CategoriesTableUpdateCompanionBuilder,
-      (Category, $$CategoriesTableReferences),
+      (Category, BaseReferences<_$AppDatabase, $CategoriesTable, Category>),
       Category,
-      PrefetchHooks Function({bool transactionsRefs, bool budgetsRefs})
+      PrefetchHooks Function()
     >;
 typedef $$TransactionsTableCreateCompanionBuilder =
     TransactionsCompanion Function({
@@ -2648,28 +2556,6 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<String?> smsId,
     });
 
-final class $$TransactionsTableReferences
-    extends BaseReferences<_$AppDatabase, $TransactionsTable, Transaction> {
-  $$TransactionsTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static $CategoriesTable _categoryIdTable(_$AppDatabase db) =>
-      db.categories.createAlias('transactions__category_id__categories__id');
-
-  $$CategoriesTableProcessedTableManager get categoryId {
-    final $_column = $_itemColumn<int>('category_id')!;
-
-    final manager = $$CategoriesTableTableManager(
-      $_db,
-      $_db.categories,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-}
-
 class $$TransactionsTableFilterComposer
     extends Composer<_$AppDatabase, $TransactionsTable> {
   $$TransactionsTableFilterComposer({
@@ -2686,6 +2572,11 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<double> get amount => $composableBuilder(
     column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get categoryId => $composableBuilder(
+    column: $table.categoryId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2728,29 +2619,6 @@ class $$TransactionsTableFilterComposer
     column: $table.smsId,
     builder: (column) => ColumnFilters(column),
   );
-
-  $$CategoriesTableFilterComposer get categoryId {
-    final $$CategoriesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.categoryId,
-      referencedTable: $db.categories,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$CategoriesTableFilterComposer(
-            $db: $db,
-            $table: $db.categories,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$TransactionsTableOrderingComposer
@@ -2769,6 +2637,11 @@ class $$TransactionsTableOrderingComposer
 
   ColumnOrderings<double> get amount => $composableBuilder(
     column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get categoryId => $composableBuilder(
+    column: $table.categoryId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -2811,29 +2684,6 @@ class $$TransactionsTableOrderingComposer
     column: $table.smsId,
     builder: (column) => ColumnOrderings(column),
   );
-
-  $$CategoriesTableOrderingComposer get categoryId {
-    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.categoryId,
-      referencedTable: $db.categories,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$CategoriesTableOrderingComposer(
-            $db: $db,
-            $table: $db.categories,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$TransactionsTableAnnotationComposer
@@ -2850,6 +2700,11 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<double> get amount =>
       $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<int> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get date =>
       $composableBuilder(column: $table.date, builder: (column) => column);
@@ -2878,29 +2733,6 @@ class $$TransactionsTableAnnotationComposer
 
   GeneratedColumn<String> get smsId =>
       $composableBuilder(column: $table.smsId, builder: (column) => column);
-
-  $$CategoriesTableAnnotationComposer get categoryId {
-    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.categoryId,
-      referencedTable: $db.categories,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$CategoriesTableAnnotationComposer(
-            $db: $db,
-            $table: $db.categories,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$TransactionsTableTableManager
@@ -2914,9 +2746,12 @@ class $$TransactionsTableTableManager
           $$TransactionsTableAnnotationComposer,
           $$TransactionsTableCreateCompanionBuilder,
           $$TransactionsTableUpdateCompanionBuilder,
-          (Transaction, $$TransactionsTableReferences),
+          (
+            Transaction,
+            BaseReferences<_$AppDatabase, $TransactionsTable, Transaction>,
+          ),
           Transaction,
-          PrefetchHooks Function({bool categoryId})
+          PrefetchHooks Function()
         > {
   $$TransactionsTableTableManager(_$AppDatabase db, $TransactionsTable table)
     : super(
@@ -2982,54 +2817,9 @@ class $$TransactionsTableTableManager
                 smsId: smsId,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$TransactionsTable, Transaction>(table),
-                  $$TransactionsTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({categoryId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (categoryId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.categoryId,
-                                referencedTable: $$TransactionsTableReferences
-                                    ._categoryIdTable(db),
-                                referencedColumn: $$TransactionsTableReferences
-                                    ._categoryIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
-
-                    return state;
-                  },
-              getPrefetchedDataCallback: (items) async {
-                return [];
-              },
-            );
-          },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -3044,9 +2834,12 @@ typedef $$TransactionsTableProcessedTableManager =
       $$TransactionsTableAnnotationComposer,
       $$TransactionsTableCreateCompanionBuilder,
       $$TransactionsTableUpdateCompanionBuilder,
-      (Transaction, $$TransactionsTableReferences),
+      (
+        Transaction,
+        BaseReferences<_$AppDatabase, $TransactionsTable, Transaction>,
+      ),
       Transaction,
-      PrefetchHooks Function({bool categoryId})
+      PrefetchHooks Function()
     >;
 typedef $$BudgetsTableCreateCompanionBuilder =
     BudgetsCompanion Function({
@@ -3067,28 +2860,6 @@ typedef $$BudgetsTableUpdateCompanionBuilder =
       Value<DateTime?> endDate,
     });
 
-final class $$BudgetsTableReferences
-    extends BaseReferences<_$AppDatabase, $BudgetsTable, Budget> {
-  $$BudgetsTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static $CategoriesTable _categoryIdTable(_$AppDatabase db) =>
-      db.categories.createAlias('budgets__category_id__categories__id');
-
-  $$CategoriesTableProcessedTableManager? get categoryId {
-    final $_column = $_itemColumn<int>('category_id');
-    if ($_column == null) return null;
-    final manager = $$CategoriesTableTableManager(
-      $_db,
-      $_db.categories,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-}
-
 class $$BudgetsTableFilterComposer
     extends Composer<_$AppDatabase, $BudgetsTable> {
   $$BudgetsTableFilterComposer({
@@ -3100,6 +2871,11 @@ class $$BudgetsTableFilterComposer
   });
   ColumnFilters<int> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get categoryId => $composableBuilder(
+    column: $table.categoryId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3122,29 +2898,6 @@ class $$BudgetsTableFilterComposer
     column: $table.endDate,
     builder: (column) => ColumnFilters(column),
   );
-
-  $$CategoriesTableFilterComposer get categoryId {
-    final $$CategoriesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.categoryId,
-      referencedTable: $db.categories,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$CategoriesTableFilterComposer(
-            $db: $db,
-            $table: $db.categories,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$BudgetsTableOrderingComposer
@@ -3158,6 +2911,11 @@ class $$BudgetsTableOrderingComposer
   });
   ColumnOrderings<int> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get categoryId => $composableBuilder(
+    column: $table.categoryId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -3180,29 +2938,6 @@ class $$BudgetsTableOrderingComposer
     column: $table.endDate,
     builder: (column) => ColumnOrderings(column),
   );
-
-  $$CategoriesTableOrderingComposer get categoryId {
-    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.categoryId,
-      referencedTable: $db.categories,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$CategoriesTableOrderingComposer(
-            $db: $db,
-            $table: $db.categories,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$BudgetsTableAnnotationComposer
@@ -3217,6 +2952,11 @@ class $$BudgetsTableAnnotationComposer
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
+  GeneratedColumn<int> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get amount =>
       $composableBuilder(column: $table.amount, builder: (column) => column);
 
@@ -3228,29 +2968,6 @@ class $$BudgetsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get endDate =>
       $composableBuilder(column: $table.endDate, builder: (column) => column);
-
-  $$CategoriesTableAnnotationComposer get categoryId {
-    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.categoryId,
-      referencedTable: $db.categories,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$CategoriesTableAnnotationComposer(
-            $db: $db,
-            $table: $db.categories,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$BudgetsTableTableManager
@@ -3264,9 +2981,9 @@ class $$BudgetsTableTableManager
           $$BudgetsTableAnnotationComposer,
           $$BudgetsTableCreateCompanionBuilder,
           $$BudgetsTableUpdateCompanionBuilder,
-          (Budget, $$BudgetsTableReferences),
+          (Budget, BaseReferences<_$AppDatabase, $BudgetsTable, Budget>),
           Budget,
-          PrefetchHooks Function({bool categoryId})
+          PrefetchHooks Function()
         > {
   $$BudgetsTableTableManager(_$AppDatabase db, $BudgetsTable table)
     : super(
@@ -3312,54 +3029,9 @@ class $$BudgetsTableTableManager
                 endDate: endDate,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$BudgetsTable, Budget>(table),
-                  $$BudgetsTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({categoryId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (categoryId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.categoryId,
-                                referencedTable: $$BudgetsTableReferences
-                                    ._categoryIdTable(db),
-                                referencedColumn: $$BudgetsTableReferences
-                                    ._categoryIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
-
-                    return state;
-                  },
-              getPrefetchedDataCallback: (items) async {
-                return [];
-              },
-            );
-          },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -3374,9 +3046,9 @@ typedef $$BudgetsTableProcessedTableManager =
       $$BudgetsTableAnnotationComposer,
       $$BudgetsTableCreateCompanionBuilder,
       $$BudgetsTableUpdateCompanionBuilder,
-      (Budget, $$BudgetsTableReferences),
+      (Budget, BaseReferences<_$AppDatabase, $BudgetsTable, Budget>),
       Budget,
-      PrefetchHooks Function({bool categoryId})
+      PrefetchHooks Function()
     >;
 typedef $$NotificationsTableCreateCompanionBuilder =
     NotificationsCompanion Function({
@@ -3385,6 +3057,8 @@ typedef $$NotificationsTableCreateCompanionBuilder =
       required String body,
       required String type,
       Value<String?> payload,
+      Value<String?> dedupeKey,
+      Value<String> deliveryStatus,
       Value<bool> isRead,
       required DateTime createdAt,
     });
@@ -3395,6 +3069,8 @@ typedef $$NotificationsTableUpdateCompanionBuilder =
       Value<String> body,
       Value<String> type,
       Value<String?> payload,
+      Value<String?> dedupeKey,
+      Value<String> deliveryStatus,
       Value<bool> isRead,
       Value<DateTime> createdAt,
     });
@@ -3430,6 +3106,16 @@ class $$NotificationsTableFilterComposer
 
   ColumnFilters<String> get payload => $composableBuilder(
     column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dedupeKey => $composableBuilder(
+    column: $table.dedupeKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deliveryStatus => $composableBuilder(
+    column: $table.deliveryStatus,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3478,6 +3164,16 @@ class $$NotificationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get dedupeKey => $composableBuilder(
+    column: $table.dedupeKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deliveryStatus => $composableBuilder(
+    column: $table.deliveryStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isRead => $composableBuilder(
     column: $table.isRead,
     builder: (column) => ColumnOrderings(column),
@@ -3512,6 +3208,14 @@ class $$NotificationsTableAnnotationComposer
 
   GeneratedColumn<String> get payload =>
       $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<String> get dedupeKey =>
+      $composableBuilder(column: $table.dedupeKey, builder: (column) => column);
+
+  GeneratedColumn<String> get deliveryStatus => $composableBuilder(
+    column: $table.deliveryStatus,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<bool> get isRead =>
       $composableBuilder(column: $table.isRead, builder: (column) => column);
@@ -3556,6 +3260,8 @@ class $$NotificationsTableTableManager
                 Value<String> body = const Value.absent(),
                 Value<String> type = const Value.absent(),
                 Value<String?> payload = const Value.absent(),
+                Value<String?> dedupeKey = const Value.absent(),
+                Value<String> deliveryStatus = const Value.absent(),
                 Value<bool> isRead = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => NotificationsCompanion(
@@ -3564,6 +3270,8 @@ class $$NotificationsTableTableManager
                 body: body,
                 type: type,
                 payload: payload,
+                dedupeKey: dedupeKey,
+                deliveryStatus: deliveryStatus,
                 isRead: isRead,
                 createdAt: createdAt,
               ),
@@ -3574,6 +3282,8 @@ class $$NotificationsTableTableManager
                 required String body,
                 required String type,
                 Value<String?> payload = const Value.absent(),
+                Value<String?> dedupeKey = const Value.absent(),
+                Value<String> deliveryStatus = const Value.absent(),
                 Value<bool> isRead = const Value.absent(),
                 required DateTime createdAt,
               }) => NotificationsCompanion.insert(
@@ -3582,20 +3292,13 @@ class $$NotificationsTableTableManager
                 body: body,
                 type: type,
                 payload: payload,
+                dedupeKey: dedupeKey,
+                deliveryStatus: deliveryStatus,
                 isRead: isRead,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$NotificationsTable, AppNotification>(table),
-                  BaseReferences<
-                    _$AppDatabase,
-                    $NotificationsTable,
-                    AppNotification
-                  >(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -3803,16 +3506,7 @@ class $$UnparsedSmsMessagesTableTableManager
                 receivedAt: receivedAt,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$UnparsedSmsMessagesTable, UnparsedSms>(table),
-                  BaseReferences<
-                    _$AppDatabase,
-                    $UnparsedSmsMessagesTable,
-                    UnparsedSms
-                  >(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
           prefetchHooksCallback: null,
         ),
