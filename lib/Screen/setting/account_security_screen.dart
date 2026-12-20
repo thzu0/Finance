@@ -170,7 +170,7 @@ class _AccountsecurityscreenState extends State<Accountsecurityscreen> {
     if (!ok || !mounted) return;
 
     await clearAllData();
-    await _s.clearAll();
+
     if (!mounted) return;
     setState(() {
       _name = widget.name;

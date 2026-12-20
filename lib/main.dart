@@ -3,6 +3,7 @@ import 'package:finance/Onboard/onboarding_page.dart';
 
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/database/card_service.dart';
+import 'package:finance/database/data_reset.dart';
 import 'package:finance/database/seed_categories.dart';
 
 import 'package:finance/security/service/secure_store.dart';
@@ -30,6 +31,10 @@ Future<void> main() async {
   try {
     await SecureStore.instance.load();
     await AppSettings.instance.load();
+
+    // بازیابی پاک‌سازی نیمه‌تمام، پیش از راه‌اندازی سرویس‌ها
+    await recoverPendingDataReset();
+
     await CardService.instance.initialize();
     await seedCategoriesIfEmpty();
 
@@ -37,6 +42,7 @@ Future<void> main() async {
   } catch (e, stackTrace) {
     debugPrint('Startup failed: ${e.runtimeType}');
     debugPrintStack(stackTrace: stackTrace);
+
     runApp(const StartupErrorApp());
     return;
   }

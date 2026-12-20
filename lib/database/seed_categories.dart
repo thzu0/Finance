@@ -1,9 +1,11 @@
 import 'app_database.dart';
 import 'database_provider.dart';
 
-Future<void> seedCategoriesIfEmpty() async {
-  await database.transaction(() async {
-    final existing = await database.select(database.categories).get();
+Future<void> seedCategoriesIfEmpty({AppDatabase? databaseOverride}) async {
+  final db = databaseOverride ?? database;
+
+  await db.transaction(() async {
+    final existing = await db.select(db.categories).get();
 
     if (existing.isNotEmpty) return;
 
@@ -33,8 +35,8 @@ Future<void> seedCategoriesIfEmpty() async {
     const incomeColor = '#1FBF8F';
 
     for (final (name, icon, color) in expense) {
-      await database
-          .into(database.categories)
+      await db
+          .into(db.categories)
           .insert(
             CategoriesCompanion.insert(
               name: name,
@@ -46,8 +48,8 @@ Future<void> seedCategoriesIfEmpty() async {
     }
 
     for (final (name, icon) in income) {
-      await database
-          .into(database.categories)
+      await db
+          .into(db.categories)
           .insert(
             CategoriesCompanion.insert(
               name: name,

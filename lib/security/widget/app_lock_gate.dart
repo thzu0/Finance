@@ -142,7 +142,6 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   Future<void> _onForgot() async {
     try {
       await clearAllData();
-      await PinService.disable();
     } catch (e, stackTrace) {
       // پاک‌سازی ناقص بود؛ برنامه قفل می‌ماند.
       debugPrint('Reset failed: ${e.runtimeType}');

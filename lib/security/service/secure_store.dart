@@ -22,6 +22,7 @@ class SecureStore {
     'pinHash',
     'pinSalt',
     'appLock',
+    'biometric',
     'card_number',
     'card_holder',
     'card_expiry',
@@ -48,7 +49,7 @@ class SecureStore {
   }
 
   Future<void> _loadFromStorage() async {
-    // ابتدا اطلاعات را در یک Map موقت می‌خوانیم.
+    // ابتدا اطلاعات در یک Map موقت خوانده می‌شوند.
     // فقط وقتی تمام خواندن‌ها موفق شدند، کش اصلی به‌روزرسانی می‌شود.
     final loadedValues = <String, String>{};
 
@@ -67,7 +68,6 @@ class SecureStore {
 
       _loaded = true;
     } catch (_) {
-      // هیچ اطلاعات ناقصی نباید در کش باقی بماند.
       _cache.clear();
       _loaded = false;
       _loadFuture = null;
