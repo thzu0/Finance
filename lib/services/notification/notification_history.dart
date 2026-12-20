@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:drift/drift.dart'
+    show BooleanExpressionOperators, OrderingTerm, Value, ComparableExpr;
+import 'package:finance/database/app_database.dart';
 import 'package:finance/database/database_provider.dart';
 import 'package:finance/security/service/secure_store.dart';
 import 'package:finance/services/notification/notification_service.dart';
@@ -415,28 +417,146 @@ class LocalPushService {
   }
 
   /// ثبت اعلان در تاریخچه با جلوگیری از تکراری شدن
+
+  static String _dateKey(DateTime date) {
+    return '${date.year}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
+
+  static ({String key, DateTime start, DateTime end}) _tapOccurrence(
+    String type,
+    DateTime now,
+  ) {
+    switch (type) {
+      case 'daily':
+        final start = DateTime(now.year, now.month, now.day);
+        return (
+          key: 'tap:daily:${_dateKey(start)}',
+          start: start,
+          end: start.add(const Duration(days: 1)),
+        );
+
+      case 'weekly':
+        final today = DateTime(now.year, now.month, now.day);
+        final start = today.subtract(Duration(days: today.weekday - 1));
+
+        return (
+          key: 'tap:weekly:${_dateKey(start)}',
+          start: start,
+          end: start.add(const Duration(days: 7)),
+        );
+
+      case 'monthly':
+        final start = DateTime(now.year, now.month, 1);
+
+        return (
+          key:
+              'tap:monthly:${now.year}-${now.month.toString().padLeft(2, '0')}',
+          start: start,
+          end: DateTime(now.year, now.month + 1, 1),
+        );
+
+      default:
+        throw StateError('Unsupported notification type: $type');
+    }
+  }
+
+  /// ثبت کلیک بدون ایجاد رکورد تکراری
   static Future<void> _recordTap(NotificationResponse response) async {
     final info = _payloadInfo(response.payload);
     if (info == null) return;
 
     final (title, body, type) = info;
 
+    // بودجه و پیشنهاد هوشمند قبلاً هنگام ارسال
+    // در NotificationService ثبت شده‌اند.
+    if (type == 'budget' || type == 'tips') return;
+
     try {
-      final recent =
+      final occurrence = _tapOccurrence(type, DateTime.now());
+
+      // اگر رویداد قبلاً با کلید جدید ثبت شده باشد،
+      // فقط وضعیت آن را در صورت نیاز sent می‌کنیم.
+      final existing =
           await (database.select(database.notifications)
-                ..where((n) => n.type.equals(type))
+                ..where((n) => n.dedupeKey.equals(occurrence.key))
+                ..limit(1))
+              .get();
+
+      if (existing.isNotEmpty) {
+        if (existing.first.deliveryStatus != 'sent') {
+          await NotificationService.setDeliveryStatus(
+            id: existing.first.id,
+            status: 'sent',
+          );
+        }
+        return;
+      }
+
+      // سازگاری با رکوردهای قدیمی که هنوز dedupeKey ندارند.
+      final legacy =
+          await (database.select(database.notifications)
+                ..where(
+                  (n) =>
+                      n.type.equals(type) &
+                      n.dedupeKey.isNull() &
+                      n.createdAt.isBiggerOrEqualValue(occurrence.start) &
+                      n.createdAt.isSmallerThanValue(occurrence.end),
+                )
                 ..orderBy([(n) => OrderingTerm.desc(n.createdAt)])
                 ..limit(1))
               .get();
 
-      if (recent.isNotEmpty &&
-          DateTime.now().difference(recent.first.createdAt).inMinutes < 5) {
+      if (legacy.isNotEmpty) {
+        final changed =
+            await (database.update(database.notifications)..where(
+                  (n) => n.id.equals(legacy.first.id) & n.dedupeKey.isNull(),
+                ))
+                .write(
+                  NotificationsCompanion(
+                    dedupeKey: Value(occurrence.key),
+                    deliveryStatus: const Value('sent'),
+                  ),
+                );
+
+        if (changed > 0) {
+          notificationsTicker.value++;
+        }
+
         return;
       }
 
-      await NotificationService.create(title: title, body: body, type: type);
-    } catch (e) {
-      debugPrint('Failed to record notification: $e');
+      // رزرو اتمیک برای اعلان‌هایی که تاریخچه ندارند.
+      final id = await NotificationService.reserveForDelivery(
+        title: title,
+        body: body,
+        type: type,
+        dedupeKey: occurrence.key,
+        payload: response.payload,
+      );
+
+      if (id != null) {
+        await NotificationService.setDeliveryStatus(id: id, status: 'sent');
+      } else {
+        // ممکن است مسیر دیگری هم‌زمان همین رویداد را ثبت کرده باشد.
+        final concurrent =
+            await (database.select(database.notifications)
+                  ..where((n) => n.dedupeKey.equals(occurrence.key))
+                  ..limit(1))
+                .get();
+
+        if (concurrent.isNotEmpty &&
+            concurrent.first.deliveryStatus != 'sent') {
+          await NotificationService.setDeliveryStatus(
+            id: concurrent.first.id,
+            status: 'sent',
+          );
+        }
+      }
+    } catch (e, stackTrace) {
+      debugPrint('Failed to record notification tap: $e');
+      debugPrintStack(stackTrace: stackTrace);
     }
   }
 }
