@@ -8,6 +8,7 @@ import 'package:finance/database/database_provider.dart';
 import 'package:finance/database/seed_categories.dart';
 import 'package:finance/database/transaction_repository.dart';
 import 'package:finance/sms/sms_parser.dart';
+import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 /// شناسه‌ی یکتای پیامک: فرستنده + زمان دریافت + هش متن (نه SmsMessage.id)
 String buildSmsId(String sender, DateTime receivedAt, String body) {
@@ -80,19 +81,31 @@ Future<bool> importSmsForBank(
     orElse: () => cats.first,
   );
 
-  await addTransaction(
-    amount: amount,
-    categoryId: cat.id,
-    date: sms.timestamp,
-    type: sms.type,
-    note: 'پیامک $bankName',
-    source: 'sms',
-    bankName: bankName,
-    accountLast4: sms.accountLast4,
-    balanceAfterRial: balance,
-    smsId: smsId,
-  );
-  return true;
+  try {
+    await addTransaction(
+      amount: amount,
+      categoryId: cat.id,
+      date: sms.timestamp,
+      type: sms.type,
+      note: 'پیامک $bankName',
+      source: 'sms',
+      bankName: bankName,
+      accountLast4: sms.accountLast4,
+      balanceAfterRial: balance,
+      smsId: smsId,
+    );
+    return true;
+  } on SqliteException catch (e) {
+    // اگه هم‌زمان یه sync دیگه (مثلاً ورکر پس‌زمینه) همین پیامک رو
+    // بین چک تکراری‌بودن و این insert ثبت کرده باشه، Unique Index
+    // همین‌جا جلوشو می‌گیره. این یعنی موفقیت («دیگه لازم نیست دوباره ثبت بشه»)
+    // نه یه خطای واقعی، پس بی‌سروصدا false برمی‌گردونیم.
+    if (e.message.contains('UNIQUE constraint failed') &&
+        e.message.contains('transactions.sms_id')) {
+      return false;
+    }
+    rethrow;
+  }
 }
 
 Future<void> _saveUnparsed(

@@ -3,6 +3,7 @@ import 'package:finance/database/card_service.dart';
 import 'package:finance/database/database_provider.dart';
 import 'package:finance/sms/bank_sms_parser.dart';
 import 'package:finance/sms/sms_parser.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_sms_inbox/flutter_sms_inbox.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -44,9 +45,8 @@ class SmsSyncService {
       if (parseBankSms(m.body ?? '') == null) continue;
       counts[address] = (counts[address] ?? 0) + 1;
     }
-    return [
-      for (final e in counts.entries) (address: e.key, count: e.value),
-    ]..sort((a, b) => b.count.compareTo(a.count));
+    return [for (final e in counts.entries) (address: e.key, count: e.value)]
+      ..sort((a, b) => b.count.compareTo(a.count));
   }
 
   /// پیامک‌های جدید رو می‌خونه و تراکنش ثبت می‌کنه.
@@ -85,23 +85,37 @@ class SmsSyncService {
       int newest = since;
       for (final m in fresh) {
         final ts = m.date!.millisecondsSinceEpoch;
-        if (ts > newest) newest = ts;
-        final imported = await importSmsForBank(
-          sender,
-          m.body ?? '',
-          receivedAt: m.date!,
-          sender: m.address ?? sender,
-          accountLast4Filter: last4,
-        );
-        if (imported) added++;
-      }
 
-      await s.set('sms_last_ts', newest);
+        try {
+          final imported = await importSmsForBank(
+            sender,
+            m.body ?? '',
+            receivedAt: m.date!,
+            sender: m.address ?? sender,
+            accountLast4Filter: last4,
+          );
+          if (imported) added++;
+        } catch (e, st) {
+          // این پیامک خراب بود؛ لاگ می‌کنیم (بدون متن خام پیامک) و رد می‌شیم
+          // سراغ بقیه، تا پیامک‌های جدیدتر بی‌دلیل گیر نکنن.
+          debugPrint(
+            '[SmsSync] Failed to import message from $sender at $ts: $e',
+          );
+          debugPrintStack(stackTrace: st);
+        }
+
+        // مکان‌نما رو برای همین پیامک جلو می‌بریم، چه موفق چه ناموفق،
+        // که یه پیامک همیشه‌خراب تا ابد پردازش نشه و جلوی بقیه رو نگیره.
+        if (ts > newest) newest = ts;
+        await s.set('sms_last_ts', newest);
+      }
 
       // لنگر ممکنه عوض شده باشه حتی اگه تراکنش جدیدی نیومده؛ هوم رفرش بشه
       if (fresh.isNotEmpty) transactionsTicker.value++;
       return added;
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('[SmsSync] sync() failed: $e');
+      debugPrintStack(stackTrace: st);
       return 0;
     } finally {
       _running = false;
