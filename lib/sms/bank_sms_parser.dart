@@ -10,6 +10,9 @@ import 'package:finance/database/transaction_repository.dart';
 import 'package:finance/sms/sms_parser.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
+/// حداکثر مدت نگهداری متن خام پیامک‌های تجزیه‌نشده
+const Duration unparsedSmsRetentionPeriod = Duration(days: 30);
+
 /// شناسه‌ی یکتای پیامک: فرستنده + زمان دریافت + هش متن (نه SmsMessage.id)
 String buildSmsId(String sender, DateTime receivedAt, String body) {
   final hash = sha1.convert(utf8.encode(body)).toString().substring(0, 16);
@@ -30,8 +33,9 @@ Future<bool> importSmsForBank(
   String accountLast4Filter = '',
 }) async {
   final sms = parseBankSms(body, receivedAt: receivedAt);
+
   if (sms == null) {
-    // شبیه تراکنشه ولی خونده نشد: دور ریخته نشه
+    // پیامک شبیه تراکنشه ولی پارس نشده؛ فقط تا ۳۰ روز نگهداری شود.
     if (looksLikeBankTransaction(body)) {
       await _saveUnparsed(sender, receivedAt, body);
     }
@@ -48,6 +52,7 @@ Future<bool> importSmsForBank(
   final st = AppSettings.instance;
   final balance = sms.balanceRial;
   final ts = sms.timestamp.millisecondsSinceEpoch;
+
   if (balance != null && ts >= st.get<int>('sms_bal_ts', 0)) {
     await st.set('sms_bal_ts', ts);
     await st.set('sms_bal_rial', balance);
@@ -60,6 +65,7 @@ Future<bool> importSmsForBank(
   final sameSms = await (database.select(
     database.transactions,
   )..where((t) => t.smsId.equals(smsId))).get();
+
   if (sameSms.isNotEmpty) return false;
 
   // چک دوم (ردیف‌های قدیمی بدون smsId): تاریخ + مبلغ + نوع
@@ -72,10 +78,12 @@ Future<bool> importSmsForBank(
                 t.type.equals(sms.type),
           ))
           .get();
+
   if (dup.isNotEmpty) return false;
 
   final cats = await getCategoriesByType(sms.type);
   if (cats.isEmpty) return false;
+
   final cat = cats.firstWhere(
     (c) => c.name == 'سایر' || c.name == 'سایر درآمدها',
     orElse: () => cats.first,
@@ -94,25 +102,31 @@ Future<bool> importSmsForBank(
       balanceAfterRial: balance,
       smsId: smsId,
     );
+
     return true;
   } on SqliteException catch (e) {
-    // اگه هم‌زمان یه sync دیگه (مثلاً ورکر پس‌زمینه) همین پیامک رو
-    // بین چک تکراری‌بودن و این insert ثبت کرده باشه، Unique Index
-    // همین‌جا جلوشو می‌گیره. این یعنی موفقیت («دیگه لازم نیست دوباره ثبت بشه»)
-    // نه یه خطای واقعی، پس بی‌سروصدا false برمی‌گردونیم.
+    // اگر هم‌زمان یک Sync دیگر همین پیامک را ثبت کرده باشد،
+    // Unique Index جلوی ثبت دوباره را می‌گیرد.
     if (e.message.contains('UNIQUE constraint failed') &&
         e.message.contains('transactions.sms_id')) {
       return false;
     }
+
     rethrow;
   }
 }
 
+/// ذخیره پیامک تجزیه‌نشده، فقط در صورتی که کمتر از ۳۰ روز عمر داشته باشد.
 Future<void> _saveUnparsed(
   String sender,
   DateTime receivedAt,
   String body,
 ) async {
+  final cutoff = DateTime.now().subtract(unparsedSmsRetentionPeriod);
+
+  // جلوگیری از ذخیره مجدد پیامک‌های قدیمی، حتی بعد از resetCursor.
+  if (receivedAt.isBefore(cutoff)) return;
+
   await database
       .into(database.unparsedSmsMessages)
       .insert(
@@ -124,13 +138,44 @@ Future<void> _saveUnparsed(
         ),
         mode: InsertMode.insertOrIgnore,
       );
+
   unparsedSmsTicker.value++;
 }
 
+/// حذف پیامک‌های تجزیه‌نشده قدیمی‌تر از ۳۰ روز.
+///
+/// فقط جدول پیامک‌های تجزیه‌نشده تغییر می‌کند؛
+/// تراکنش‌های ثبت‌شده و پیامک‌های موجود در گوشی دست‌نخورده می‌مانند.
+
+Future<int> cleanupExpiredUnparsedSms({
+  DateTime? now,
+  AppDatabase? databaseOverride,
+}) async {
+  final db = databaseOverride ?? database;
+
+  final cutoff = (now ?? DateTime.now()).subtract(unparsedSmsRetentionPeriod);
+
+  final deleted = await (db.delete(
+    db.unparsedSmsMessages,
+  )..where((sms) => sms.receivedAt.isSmallerThanValue(cutoff))).go();
+
+  if (deleted > 0) {
+    unparsedSmsTicker.value++;
+  }
+
+  return deleted;
+}
+
+/// تعداد پیامک‌های تجزیه‌نشده معتبر را برمی‌گرداند.
 Future<int> countUnparsedSms() async {
+  // هنگام درخواست تعداد، پیامک‌های منقضی نیز پاک‌سازی می‌شوند.
+  await cleanupExpiredUnparsedSms();
+
   final count = countAll();
+
   final row = await (database.selectOnly(
     database.unparsedSmsMessages,
   )..addColumns([count])).getSingle();
+
   return row.read(count) ?? 0;
 }

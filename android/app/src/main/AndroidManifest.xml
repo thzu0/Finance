@@ -1,3 +1,4 @@
+
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <!-- biometric -->
@@ -6,7 +7,6 @@
 
     <!-- SMS -->
     <uses-permission android:name="android.permission.READ_SMS"/>
-    <uses-permission android:name="android.permission.RECEIVE_SMS"/>
 
     <!-- Notifications -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -47,16 +47,12 @@
             </intent-filter>
         </activity>
 
-        <!-- ════════════════════════════════════════════════
-             flutter_local_notifications receivers
-             ════════════════════════════════════════════════ -->
+        <!-- flutter_local_notifications receivers -->
 
-        <!-- زمان‌بندی‌های دقیق رو trigger می‌کنه -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
             android:exported="false" />
 
-        <!-- بعد از ری‌استارت گوشی، زمان‌بندی‌ها رو دوباره ثبت می‌کنه -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
             android:exported="false">
@@ -68,14 +64,12 @@
             </intent-filter>
         </receiver>
 
-        <!-- نمایش فوری نوتیف -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.FlutterLocalNotificationsReceiver"
             android:exported="false" />
 
-        <!-- ════════════════════════════════════════════════
-             Workmanager receiver (برای تسک‌های پس‌زمینه)
-             ════════════════════════════════════════════════ -->
+        <!-- Workmanager receiver -->
+
         <receiver
             android:name="androidx.work.impl.background.systemalarm.RescheduleReceiver"
             android:enabled="true"
@@ -86,14 +80,11 @@
             </intent-filter>
         </receiver>
 
-        <!-- Don't delete the meta-data below.
-             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
 
-    <!-- Required to query activities that can process text -->
     <queries>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>

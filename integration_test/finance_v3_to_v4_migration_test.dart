@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:finance/database/app_database.dart';
+import 'package:finance/sms/bank_sms_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:sqlcipher_flutter_libs/sqlcipher_flutter_libs.dart';
@@ -393,5 +394,104 @@ void main() {
         );
 
     expect(await upgraded.select(upgraded.notifications).get(), hasLength(3));
+  });
+
+  testWidgets('حذف پیامک‌های تجزیه‌نشده قدیمی بدون حذف تراکنش‌ها', (
+    tester,
+  ) async {
+    // دیتابیس مستقل برای تست
+    final testDb = AppDatabase.forTesting(NativeDatabase(file));
+    activeDatabase = testDb;
+
+    final now = DateTime.utc(2026, 12, 20, 12);
+    final cutoff = now.subtract(const Duration(days: 30));
+
+    // ساخت دسته‌بندی برای تراکنش آزمایشی
+    final categoryId = await testDb
+        .into(testDb.categories)
+        .insert(
+          CategoriesCompanion.insert(
+            name: 'تست',
+            icon: 'wallet',
+            color: '#123456',
+            type: 'expense',
+          ),
+        );
+
+    // ثبت تراکنش؛ نباید تحت تأثیر پاک‌سازی قرار بگیرد.
+    await testDb
+        .into(testDb.transactions)
+        .insert(
+          TransactionsCompanion.insert(
+            amount: 500000,
+            categoryId: categoryId,
+            date: now,
+            type: 'expense',
+            note: const Value('تراکنش باید باقی بماند'),
+          ),
+        );
+
+    // پیامک قدیمی‌تر از ۳۰ روز
+    await testDb
+        .into(testDb.unparsedSmsMessages)
+        .insert(
+          UnparsedSmsMessagesCompanion.insert(
+            smsId: 'expired-sms',
+            sender: 'BANK_TEST',
+            body: 'پیامک قدیمی',
+            receivedAt: cutoff.subtract(const Duration(days: 1)),
+          ),
+        );
+
+    // پیامک دقیقاً در مرز ۳۰ روز
+    await testDb
+        .into(testDb.unparsedSmsMessages)
+        .insert(
+          UnparsedSmsMessagesCompanion.insert(
+            smsId: 'boundary-sms',
+            sender: 'BANK_TEST',
+            body: 'پیامک مرزی',
+            receivedAt: cutoff,
+          ),
+        );
+
+    // پیامک جدید
+    await testDb
+        .into(testDb.unparsedSmsMessages)
+        .insert(
+          UnparsedSmsMessagesCompanion.insert(
+            smsId: 'recent-sms',
+            sender: 'BANK_TEST',
+            body: 'پیامک جدید',
+            receivedAt: now.subtract(const Duration(days: 5)),
+          ),
+        );
+
+    expect(await testDb.select(testDb.unparsedSmsMessages).get(), hasLength(3));
+
+    // اجرای پاک‌سازی فقط روی دیتابیس آزمایشی
+    final deleted = await cleanupExpiredUnparsedSms(
+      now: now,
+      databaseOverride: testDb,
+    );
+
+    expect(deleted, 1);
+
+    // فقط پیامک قدیمی حذف شده است.
+    final remaining = await testDb.select(testDb.unparsedSmsMessages).get();
+
+    expect(remaining, hasLength(2));
+
+    expect(remaining.map((sms) => sms.smsId).toSet(), {
+      'boundary-sms',
+      'recent-sms',
+    });
+
+    // تراکنش اصلی دست‌نخورده باقی مانده است.
+    final transactions = await testDb.select(testDb.transactions).get();
+
+    expect(transactions, hasLength(1));
+    expect(transactions.single.amount, 500000);
+    expect(transactions.single.note, 'تراکنش باید باقی بماند');
   });
 }
