@@ -12,6 +12,10 @@ class SmsSyncService {
 
   static bool _running = false;
 
+  static bool isAtOrAfterCursor(DateTime? date, int cursor) {
+    return date != null && date.millisecondsSinceEpoch >= cursor;
+  }
+
   /// بار اول چند روز عقب‌تر پیامک‌ها خوانده شوند (۰ = همه‌ی پیامک‌ها)
   static const int _firstRunDays = 365;
 
@@ -101,8 +105,7 @@ class SmsSyncService {
           all
               .where(
                 (m) =>
-                    m.date != null &&
-                    m.date!.millisecondsSinceEpoch > since &&
+                    isAtOrAfterCursor(m.date, since) &&
                     senderMatches(m.address, sender),
               )
               .toList()
