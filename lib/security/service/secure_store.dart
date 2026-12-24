@@ -6,7 +6,23 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-class SecureStore {
+/// رابط ذخیره‌سازی مورد استفاده سرویس PIN.
+/// در تست‌ها می‌توان از ذخیره‌سازی حافظه‌ای استفاده کرد.
+abstract interface class PinStorage {
+  Future<void> load();
+
+  String get(String key, [String fallback = '']);
+
+  bool getBool(String key, [bool fallback = false]);
+
+  Future<void> set(String key, String value);
+
+  Future<void> setBool(String key, bool value);
+
+  Future<void> remove(String key);
+}
+
+class SecureStore implements PinStorage {
   SecureStore._();
 
   static final SecureStore instance = SecureStore._();
@@ -22,6 +38,8 @@ class SecureStore {
     'pinHash',
     'pinSalt',
     'appLock',
+    // برای پاک‌سازی احتمالی کلید قدیمی نگه داشته شده است.
+    // تنظیم واقعی بیومتریک در AppSettings ذخیره می‌شود.
     'biometric',
     'card_number',
     'card_holder',
@@ -40,6 +58,7 @@ class SecureStore {
   Future<String>? _dbKeyFuture;
 
   /// بارگذاری اطلاعات ذخیره‌شده از Secure Storage
+  @override
   Future<void> load() {
     if (_loaded) {
       return Future<void>.value();
@@ -49,8 +68,6 @@ class SecureStore {
   }
 
   Future<void> _loadFromStorage() async {
-    // ابتدا اطلاعات در یک Map موقت خوانده می‌شوند.
-    // فقط وقتی تمام خواندن‌ها موفق شدند، کش اصلی به‌روزرسانی می‌شود.
     final loadedValues = <String, String>{};
 
     try {
@@ -76,10 +93,12 @@ class SecureStore {
   }
 
   /// خواندن مقدار از کش
+  @override
   String get(String key, [String fallback = '']) {
     return _cache[key] ?? fallback;
   }
 
+  @override
   bool getBool(String key, [bool fallback = false]) {
     final value = _cache[key];
 
@@ -91,6 +110,7 @@ class SecureStore {
   }
 
   /// ذخیره مقدار
+  @override
   Future<void> set(String key, String value) async {
     await load();
 
@@ -99,11 +119,13 @@ class SecureStore {
     _cache[key] = value;
   }
 
+  @override
   Future<void> setBool(String key, bool value) {
     return set(key, value.toString());
   }
 
   /// حذف یک مقدار
+  @override
   Future<void> remove(String key) async {
     await load();
 

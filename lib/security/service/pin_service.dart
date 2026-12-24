@@ -3,12 +3,16 @@ import 'dart:math';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+
 import 'package:finance/security/service/secure_store.dart';
 
 class PinService {
   PinService._();
 
-  static final SecureStore _s = SecureStore.instance;
+  static PinStorage _s = SecureStore.instance;
+
+  static DateTime Function() _clock = DateTime.now;
 
   static const int _iterations = 600000;
   static const String _format = 'pbkdf2_sha256';
@@ -18,6 +22,23 @@ class PinService {
 
   static const String _attemptsKey = 'pin_failed_attempts';
   static const String _lockedUntilKey = 'pin_locked_until_ms';
+
+  /// تزریق ذخیره‌سازی و ساعت آزمایشی؛ فقط برای تست
+  @visibleForTesting
+  static void configureForTesting({
+    required PinStorage storage,
+    DateTime Function()? clock,
+  }) {
+    _s = storage;
+    _clock = clock ?? DateTime.now;
+  }
+
+  /// بازگرداندن وابستگی‌های واقعی بعد از پایان تست
+  @visibleForTesting
+  static void resetTestingConfiguration() {
+    _s = SecureStore.instance;
+    _clock = DateTime.now;
+  }
 
   static Future<void> initialize() async {
     await _s.load();
@@ -90,15 +111,14 @@ class PinService {
 
     if (lockedUntil == null) return null;
 
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = _clock().millisecondsSinceEpoch;
     final remaining = lockedUntil - now;
 
     if (remaining <= 0) {
       await _s.remove(_lockedUntilKey);
 
       // شمارنده تلاش‌ها حفظ می‌شود.
-      // بنابراین پس از پایان مهلت، تلاش اشتباه بعدی
-      // دوباره قفل ایجاد می‌کند.
+      // تلاش اشتباه بعدی دوباره قفل ایجاد می‌کند.
       return null;
     }
 
@@ -122,7 +142,7 @@ class PinService {
     await _s.set(_attemptsKey, attempts.toString());
 
     if (attempts >= maxFailedAttempts) {
-      final until = DateTime.now().add(lockDuration).millisecondsSinceEpoch;
+      final until = _clock().add(lockDuration).millisecondsSinceEpoch;
 
       await _s.set(_lockedUntilKey, until.toString());
 
