@@ -3,13 +3,54 @@ import 'package:flutter/foundation.dart';
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/security/service/secure_store.dart';
 
+/// رابط تنظیمات برای تست مستقل CardService
+abstract interface class CardSettingsStore {
+  Future<void> load();
+
+  T get<T>(String key, T fallback);
+
+  Future<void> set(String key, Object value);
+
+  Future<void> remove(String key);
+}
+
+/// اتصال تنظیمات واقعی برنامه
+class _AppSettingsCardAdapter implements CardSettingsStore {
+  _AppSettingsCardAdapter(this._settings);
+
+  final AppSettings _settings;
+
+  @override
+  Future<void> load() => _settings.load();
+
+  @override
+  T get<T>(String key, T fallback) => _settings.get<T>(key, fallback);
+
+  @override
+  Future<void> set(String key, Object value) => _settings.set(key, value);
+
+  @override
+  Future<void> remove(String key) => _settings.remove(key);
+}
+
 class CardService {
-  CardService._();
+  CardService._({PinStorage? secure, CardSettingsStore? settings})
+    : _secure = secure ?? SecureStore.instance,
+      _settings = settings ?? _AppSettingsCardAdapter(AppSettings.instance);
 
   static final CardService instance = CardService._();
 
-  final SecureStore _secure = SecureStore.instance;
-  final AppSettings _settings = AppSettings.instance;
+  /// ساخت سرویس مستقل برای تست
+  @visibleForTesting
+  factory CardService.forTesting({
+    required PinStorage secure,
+    required CardSettingsStore settings,
+  }) {
+    return CardService._(secure: secure, settings: settings);
+  }
+
+  final PinStorage _secure;
+  final CardSettingsStore _settings;
 
   bool _initialized = false;
   Future<void>? _initializeFuture;
@@ -20,6 +61,13 @@ class CardService {
     'card_expiry': 'card_expiry',
     'card_bank': 'card_bank',
   };
+
+  static const List<String> _cardKeys = [
+    'card_number',
+    'card_holder',
+    'card_expiry',
+    'card_bank',
+  ];
 
   /// راه‌اندازی سرویس و مهاجرت اطلاعات قدیمی
   Future<void> initialize() {
@@ -32,11 +80,9 @@ class CardService {
 
   Future<void> _initializeInternal() async {
     try {
-      // ابتدا هر دو محل ذخیره‌سازی بارگذاری شوند.
       await _settings.load();
       await _secure.load();
 
-      // انتقال اطلاعات کارت قدیمی
       await _migrateLegacyCard();
 
       _initialized = true;
@@ -46,7 +92,7 @@ class CardService {
     }
   }
 
-  /// انتقال اطلاعات کارت از settings.json به Secure Storage
+  /// انتقال اطلاعات کارت قدیمی از settings.json به Secure Storage
   Future<void> _migrateLegacyCard() async {
     final conflicts = <String>[];
 
@@ -71,7 +117,6 @@ class CardService {
       if (verifiedValue == oldValue) {
         await _settings.remove(legacyKey);
       } else {
-        // در صورت اختلاف، هیچ اطلاعاتی حذف نمی‌شود.
         conflicts.add(legacyKey);
       }
     }
@@ -91,6 +136,64 @@ class CardService {
     }
   }
 
+  Map<String, String> _readSecureCard() {
+    return {for (final key in _cardKeys) key: _secure.get(key, '')};
+  }
+
+  /// بازگرداندن مقادیر قبلی کارت
+  Future<void> _restoreSecureCard(Map<String, String> previous) async {
+    final failures = <Object>[];
+
+    for (final key in _cardKeys) {
+      try {
+        final value = previous[key] ?? '';
+
+        if (value.isEmpty) {
+          await _secure.remove(key);
+        } else {
+          await _secure.set(key, value);
+        }
+      } catch (e) {
+        failures.add(e);
+      }
+    }
+
+    if (failures.isNotEmpty) {
+      throw StateError('Card rollback failed for ${failures.length} field(s).');
+    }
+  }
+
+  /// ذخیره کارت با امکان بازگردانی مقادیر قبلی در صورت خطا
+  Future<void> _writeSecureCard(Map<String, String> values) async {
+    final previous = _readSecureCard();
+
+    try {
+      for (final key in _cardKeys) {
+        final value = values[key] ?? '';
+
+        await _secure.set(key, value);
+
+        // بررسی مقدار ذخیره‌شده در کش SecureStore
+        if (_secure.get(key, '') != value) {
+          throw StateError('Card field verification failed: $key');
+        }
+      }
+    } catch (error, stackTrace) {
+      try {
+        await _restoreSecureCard(previous);
+      } catch (rollbackError, rollbackStack) {
+        debugPrint('[CardService] Rollback failed: $rollbackError');
+        debugPrintStack(stackTrace: rollbackStack);
+
+        throw StateError(
+          'Saving card failed and previous card could not be fully restored.',
+        );
+      }
+
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
+
   // ذخیره کارت
   Future<void> saveCard({
     required String number,
@@ -100,15 +203,25 @@ class CardService {
   }) async {
     await initialize();
 
-    await _secure.set('card_number', number);
-    await _secure.set('card_holder', holderName);
-    await _secure.set('card_expiry', expiry);
-    await _secure.set('card_bank', bankName);
+    final values = {
+      'card_number': number,
+      'card_holder': holderName,
+      'card_expiry': expiry,
+      'card_bank': bankName,
+    };
 
-    // اطلاعات جدید با موفقیت ذخیره شده‌اند.
-    // نسخه‌های قدیمی پاک شوند.
+    await _writeSecureCard(values);
+
+    // فقط بعد از ذخیره و تأیید همه مقادیر،
+    // نسخه‌های قدیمی حذف شوند.
     for (final key in _legacyKeys.keys) {
-      await _settings.remove(key);
+      try {
+        await _settings.remove(key);
+      } catch (e) {
+        // مقدار امن جدید حفظ شده است.
+        // باقی ماندن نسخه قدیمی نباید باعث حذف کارت شود.
+        debugPrint('[CardService] Legacy key cleanup failed: $key ($e)');
+      }
     }
   }
 
@@ -135,17 +248,60 @@ class CardService {
   Future<void> deleteCard() async {
     await initialize();
 
-    await _secure.remove('card_number');
-    await _secure.remove('card_holder');
-    await _secure.remove('card_expiry');
-    await _secure.remove('card_bank');
+    final previousSecure = _readSecureCard();
 
-    // حذف نسخه‌های قدیمی احتمالی
-    for (final key in _legacyKeys.keys) {
-      await _settings.remove(key);
+    final previousLegacy = {
+      for (final key in _legacyKeys.keys) key: _settings.get<String>(key, ''),
+    };
+
+    final previousSmsParsing = _settings.get<bool>('sms_parsing', false);
+
+    try {
+      // ابتدا SMS غیرفعال شود.
+      await _settings.set('sms_parsing', false);
+
+      // نسخه‌های قدیمی قبل از حذف اطلاعات امن پاک شوند.
+      for (final key in _legacyKeys.keys) {
+        await _settings.remove(key);
+      }
+
+      // حذف اطلاعات امن کارت
+      for (final key in _cardKeys) {
+        await _secure.remove(key);
+      }
+    } catch (error, stackTrace) {
+      final rollbackErrors = <Object>[];
+
+      try {
+        await _restoreSecureCard(previousSecure);
+      } catch (e) {
+        rollbackErrors.add(e);
+      }
+
+      for (final entry in previousLegacy.entries) {
+        try {
+          if (entry.value.isEmpty) {
+            await _settings.remove(entry.key);
+          } else {
+            await _settings.set(entry.key, entry.value);
+          }
+        } catch (e) {
+          rollbackErrors.add(e);
+        }
+      }
+
+      try {
+        await _settings.set('sms_parsing', previousSmsParsing);
+      } catch (e) {
+        rollbackErrors.add(e);
+      }
+
+      if (rollbackErrors.isNotEmpty) {
+        throw StateError('Card deletion failed and rollback was incomplete.');
+      }
+
+      Error.throwWithStackTrace(error, stackTrace);
     }
-
-    await setSmsParsing(false);
   }
 
   // تنظیمات خواندن پیامک
