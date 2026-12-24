@@ -187,6 +187,46 @@ void main() {
           RENAME TO transactions;
         ''');
 
+      // بازسازی جدول notifications با ساختار واقعی نسخه ۱
+      // ستون‌های dedupe_key و delivery_status نباید وجود داشته باشند.
+
+      raw.execute('''
+    CREATE TABLE notifications_v1 (
+      id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      type TEXT NOT NULL,
+      payload TEXT,
+      is_read BOOLEAN NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+  ''');
+
+      raw.execute('''
+    INSERT INTO notifications_v1 (
+      id,
+      title,
+      body,
+      type,
+      payload,
+      is_read,
+      created_at
+    )
+    SELECT
+      id,
+      title,
+      body,
+      type,
+      payload,
+      is_read,
+      created_at
+    FROM notifications;
+  ''');
+
+      raw.execute('DROP TABLE notifications;');
+
+      raw.execute('ALTER TABLE notifications_v1 RENAME TO notifications;');
+
       // معرفی این فایل به‌عنوان دیتابیس نسخه ۱
       raw.execute('PRAGMA user_version = 1;');
 
@@ -400,7 +440,7 @@ void main() {
 
     final version = await upgraded.customSelect('PRAGMA user_version;').get();
 
-    expect(version.single.read<int>('user_version'), 3);
+    expect(version.single.read<int>('user_version'), 4);
 
     final appId = await upgraded.customSelect('PRAGMA application_id;').get();
 
