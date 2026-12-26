@@ -37,7 +37,7 @@ class _AppSettingsSmsSettingsStore implements SmsSettingsStore {
 /// شناسه‌ی یکتای پیامک: فرستنده + زمان دریافت + هش متن (نه SmsMessage.id)
 String buildSmsId(String sender, DateTime receivedAt, String body) {
   final hash = sha1.convert(utf8.encode(body)).toString().substring(0, 16);
-  return '$sender|\${receivedAt.millisecondsSinceEpoch}|$hash';
+  return '$sender|${receivedAt.millisecondsSinceEpoch}|$hash';
 }
 
 /// یک پیامک رو پارس می‌کنه و اگه تکراری نبود ثبت می‌کنه.
