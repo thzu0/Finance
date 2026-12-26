@@ -13,8 +13,12 @@ class _MemorySmsSettings implements SmsSettingsStore {
   int getInt(String key, int fallback) => values[key] ?? fallback;
 
   @override
-  Future<void> setInt(String key, int value) async {
-    values[key] = value;
+  Future<void> setBalanceAnchor({
+    required int timestamp,
+    required int balanceRial,
+  }) async {
+    values['sms_bal_ts'] = timestamp;
+    values['sms_bal_rial'] = balanceRial;
     writes++;
   }
 }
@@ -23,12 +27,18 @@ class _FailOnceSmsSettings extends _MemorySmsSettings {
   bool shouldFailTimestamp = true;
 
   @override
-  Future<void> setInt(String key, int value) async {
-    if (key == 'sms_bal_ts' && shouldFailTimestamp) {
+  Future<void> setBalanceAnchor({
+    required int timestamp,
+    required int balanceRial,
+  }) async {
+    if (shouldFailTimestamp) {
       shouldFailTimestamp = false;
-      throw StateError('Simulated settings write failure');
+      throw StateError('Simulated atomic settings write failure');
     }
-    await super.setInt(key, value);
+    await super.setBalanceAnchor(
+      timestamp: timestamp,
+      balanceRial: balanceRial,
+    );
   }
 }
 
@@ -113,7 +123,7 @@ void main() {
         receivedAt.millisecondsSinceEpoch,
       );
       expect(settings.getInt('sms_bal_rial', 0), 605840156);
-      expect(settings.writes, 2);
+      expect(settings.writes, 1);
     });
 
     test('اجرای دوباره همان پیامک تراکنش تکراری نمی‌سازد', () async {
@@ -142,7 +152,7 @@ void main() {
       expect(settings.writes, writesAfterFirstImport);
     });
 
-    test('پس از خطای تنظیمات، اجرای مجدد لنگر را از تراکنش ثبت‌شده بازیابی می‌کند', () async {
+    test('پس از خطای ذخیره اتمیک، اجرای مجدد لنگر را بازیابی می‌کند', () async {
       final flakySettings = _FailOnceSmsSettings();
 
       await expectLater(
@@ -160,6 +170,7 @@ void main() {
       // تراکنش قبل از خطای تنظیمات ثبت شده و نباید دوباره ساخته شود.
       expect(await readTransactions(), hasLength(1));
       expect(flakySettings.getInt('sms_bal_ts', 0), 0);
+      expect(flakySettings.getInt('sms_bal_rial', 0), 0);
 
       final retried = await importSmsForBank(
         'Bank Shahr',
