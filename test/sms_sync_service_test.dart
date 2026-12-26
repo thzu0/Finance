@@ -27,4 +27,26 @@ void main() {
       expect(SmsSyncService.isAtOrAfterCursor(null, cursor), isFalse);
     });
   });
+
+  group('SMS sender matching', () {
+    test('فرستنده یکسان پذیرفته می‌شود', () {
+      expect(SmsSyncService.senderMatches('Bank', 'Bank'), isTrue);
+    });
+
+    test('حروف بزرگ و کوچک تفاوتی ندارند', () {
+      expect(SmsSyncService.senderMatches('BANK', 'bank'), isTrue);
+    });
+
+    test('فاصله ابتدا و انتها نادیده گرفته می‌شود', () {
+      expect(SmsSyncService.senderMatches(' Bank ', 'Bank'), isTrue);
+    });
+
+    test('فرستنده متفاوت رد می‌شود', () {
+      expect(SmsSyncService.senderMatches('Bank1', 'Bank2'), isFalse);
+    });
+
+    test('آدرس null رد می‌شود', () {
+      expect(SmsSyncService.senderMatches(null, 'Bank'), isFalse);
+    });
+  });
 }
