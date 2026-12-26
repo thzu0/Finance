@@ -34,7 +34,6 @@ class SmsSyncService {
   ///
   /// اگر Import یا پردازش یک پیامک exception بدهد، batch متوقف می‌شود و
   /// مکان‌نما جلوتر از آخرین پیامک موفق نمی‌رود تا پیامک ناموفق دوباره بررسی شود.
-  @visibleForTesting
   static Future<int> processBatch<T>({
     required Iterable<T> messages,
     required int initialCursor,
