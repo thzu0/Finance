@@ -56,6 +56,21 @@ void main() {
       db.select(db.transactions).get();
 
   group('importSmsForBank with isolated dependencies', () {
+    test('دیتابیس آزمایشی بدون تنظیمات آزمایشی رد می‌شود', () async {
+      await expectLater(
+        importSmsForBank(
+          'Bank Shahr',
+          _bankSms,
+          receivedAt: receivedAt,
+          sender: 'bank-shahr',
+          databaseOverride: db,
+        ),
+        throwsArgumentError,
+      );
+
+      expect(await readTransactions(), isEmpty);
+    });
+
     test('ثبت پیامک معتبر، جزئیات تراکنش و لنگر موجودی', () async {
       final imported = await importSmsForBank(
         'Bank Shahr',
