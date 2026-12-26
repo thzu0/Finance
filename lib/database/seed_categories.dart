@@ -62,8 +62,12 @@ Future<void> seedCategoriesIfEmpty({AppDatabase? databaseOverride}) async {
   });
 }
 
-Future<List<Category>> getCategoriesByType(String type) {
-  return (database.select(
-    database.categories,
+Future<List<Category>> getCategoriesByType(
+  String type, {
+  AppDatabase? databaseOverride,
+}) {
+  final db = databaseOverride ?? database;
+  return (db.select(
+    db.categories,
   )..where((c) => c.type.equals(type))).get();
 }
