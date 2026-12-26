@@ -30,6 +30,38 @@ class SmsSyncService {
       address != null &&
       address.trim().toLowerCase() == selected.trim().toLowerCase();
 
+  /// پردازش ترتیبی پیامک‌ها با ذخیره‌ی مکان‌نما پس از هر پیامک موفق.
+  ///
+  /// اگر Import یا پردازش یک پیامک exception بدهد، batch متوقف می‌شود و
+  /// مکان‌نما جلوتر از آخرین پیامک موفق نمی‌رود تا پیامک ناموفق دوباره بررسی شود.
+  static Future<int> processBatch<T>({
+    required Iterable<T> messages,
+    required int initialCursor,
+    required DateTime Function(T message) timestampOf,
+    required Future<bool> Function(T message) importMessage,
+    required Future<void> Function(int cursor) persistCursor,
+    void Function(T message, Object error, StackTrace stackTrace)? onError,
+  }) async {
+    var added = 0;
+    var newest = initialCursor;
+
+    for (final message in messages) {
+      final timestamp = timestampOf(message).millisecondsSinceEpoch;
+
+      try {
+        if (await importMessage(message)) added++;
+      } catch (error, stackTrace) {
+        onError?.call(message, error, stackTrace);
+        break;
+      }
+
+      if (timestamp > newest) newest = timestamp;
+      await persistCursor(newest);
+    }
+
+    return added;
+  }
+
   /// بعد از عوض شدن فرستنده یا ۴ رقم حساب صدا بزن تا پیامک‌های قبلی
   /// دوباره با تنظیم جدید بررسی شوند (تکراری‌ها با smsId ثبت نمی‌شوند).
   static Future<void> resetCursor() =>
@@ -111,36 +143,27 @@ class SmsSyncService {
               .toList()
             ..sort((a, b) => a.date!.compareTo(b.date!));
 
-      int added = 0;
-      int newest = since;
-
-      for (final m in fresh) {
-        final ts = m.date!.millisecondsSinceEpoch;
-
-        try {
-          final imported = await importSmsForBank(
-            sender,
-            m.body ?? '',
-            receivedAt: m.date!,
-            sender: m.address ?? sender,
-            accountLast4Filter: last4,
-          );
-
-          if (imported) added++;
-        } catch (e, st) {
+      final added = await processBatch(
+        messages: fresh,
+        initialCursor: since,
+        timestampOf: (message) => message.date!,
+        importMessage: (message) => importSmsForBank(
+          sender,
+          message.body ?? '',
+          receivedAt: message.date!,
+          sender: message.address ?? sender,
+          accountLast4Filter: last4,
+        ),
+        persistCursor: (cursor) => s.set('sms_last_ts', cursor),
+        onError: (message, error, stackTrace) {
+          final ts = message.date!.millisecondsSinceEpoch;
           // متن خام پیامک عمداً در لاگ نوشته نمی‌شود.
           debugPrint(
-            '[SmsSync] Failed to import message from $sender at $ts: $e',
+            '[SmsSync] Failed to import message from $sender at $ts: $error',
           );
-          debugPrintStack(stackTrace: st);
-        }
-
-        // مکان‌نما برای همین پیامک جلو می‌رود، چه موفق و چه ناموفق،
-        // تا یک پیامک خراب برای همیشه جلوی پیامک‌های بعدی را نگیرد.
-        if (ts > newest) newest = ts;
-
-        await s.set('sms_last_ts', newest);
-      }
+          debugPrintStack(stackTrace: stackTrace);
+        },
+      );
 
       if (fresh.isNotEmpty) {
         transactionsTicker.value++;

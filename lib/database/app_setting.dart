@@ -82,6 +82,26 @@ class AppSettings {
     await _write();
   }
 
+  /// ذخیره‌ی چند مقدار در یک نوشتن فایل؛ در صورت خطا داده‌ی حافظه‌ای
+  /// به وضعیت قبلی برمی‌گردد تا تنظیمات نیمه‌کاره باقی نمانند.
+  Future<void> setAll(Map<String, Object> values) async {
+    if (values.isEmpty) return;
+
+    await load();
+
+    final previous = Map<String, dynamic>.from(_data);
+    _data.addAll(values);
+    changes.value++;
+
+    try {
+      await _write();
+    } catch (_) {
+      _data = previous;
+      changes.value++;
+      rethrow;
+    }
+  }
+
   /// حذف یک کلید مشخص
   Future<void> remove(String key) async {
     await load();

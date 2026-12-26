@@ -19,9 +19,11 @@ Future<int> addTransaction({
   String? accountLast4,
   int? balanceAfterRial,
   String? smsId,
+  AppDatabase? databaseOverride,
 }) async {
-  final id = await database
-      .into(database.transactions)
+  final db = databaseOverride ?? database;
+  final id = await db
+      .into(db.transactions)
       .insert(
         TransactionsCompanion(
           amount: Value(amount),
@@ -37,12 +39,14 @@ Future<int> addTransaction({
         ),
       );
 
-  // به همه‌ی صفحه‌هایی که دیتا نشون میدن خبر میده رفرش بشن
-  transactionsTicker.value++;
+  // فراخوانی با دیتابیس آزمایشی هیچ state یا سرویس سراسری اپ را تغییر نمی‌دهد.
+  if (databaseOverride == null) {
+    transactionsTicker.value++;
 
-  // هشدار بودجه، فقط برای هزینه‌ها
-  if (type == 'expense') {
-    await BudgetAlertService.check(categoryId: categoryId);
+    // هشدار بودجه، فقط برای هزینه‌ها
+    if (type == 'expense') {
+      await BudgetAlertService.check(categoryId: categoryId);
+    }
   }
 
   return id;
