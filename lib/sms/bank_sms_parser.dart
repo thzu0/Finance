@@ -58,6 +58,12 @@ Future<bool> importSmsForBank(
   AppDatabase? databaseOverride,
   SmsSettingsStore? settingsOverride,
 }) async {
+  if (databaseOverride != null && settingsOverride == null) {
+    throw ArgumentError(
+      'settingsOverride is required when databaseOverride is provided.',
+    );
+  }
+
   final db = databaseOverride ?? database;
   final settings = settingsOverride ?? const _AppSettingsSmsSettingsStore();
   final sms = parseBankSms(body, receivedAt: receivedAt);
