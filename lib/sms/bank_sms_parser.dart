@@ -95,7 +95,12 @@ Future<bool> importSmsForBank(
     db.transactions,
   )..where((t) => t.smsId.equals(smsId))).get();
 
-  if (sameSms.isNotEmpty) return false;
+  if (sameSms.isNotEmpty) {
+    // ممکن است تراکنش در اجرای قبلی ذخیره شده باشد اما نوشتن تنظیمات موجودی
+    // شکست خورده باشد؛ در این حالت تکمیل لنگر امن و idempotent است.
+    await _updateBalanceAnchor(sms, settings);
+    return false;
+  }
 
   // چک دوم (ردیف‌های قدیمی بدون smsId): تاریخ + مبلغ + نوع
   final dup =
@@ -146,16 +151,30 @@ Future<bool> importSmsForBank(
     rethrow;
   }
 
-  // لنگر موجودی را فقط پس از ثبت موفق تراکنش به‌روزرسانی کن.
-  // پیامک تکراری یا پیامک متعلق به حساب دیگر نباید تنظیمات را تغییر دهد.
-  final balance = sms.balanceRial;
-  final ts = sms.timestamp.millisecondsSinceEpoch;
-  if (balance != null && ts >= settings.getInt('sms_bal_ts', 0)) {
-    await settings.setInt('sms_bal_ts', ts);
-    await settings.setInt('sms_bal_rial', balance);
-  }
+  // تراکنش ثبت شده؛ حالا لنگر موجودی را با ترتیب قابل بازیابی ذخیره کن.
+  await _updateBalanceAnchor(sms, settings);
 
   return true;
+}
+
+/// نوشتن مانده قبل از timestamp باعث می‌شود timestamp نقش نشانگر تکمیل را
+/// داشته باشد. اگر نوشتن timestamp شکست بخورد، اجرای مجدد می‌تواند آن را
+/// از مسیر تشخیص همان smsId تکمیل کند.
+Future<void> _updateBalanceAnchor(
+  ParsedSms sms,
+  SmsSettingsStore settings,
+) async {
+  final balance = sms.balanceRial;
+  if (balance == null) return;
+
+  final ts = sms.timestamp.millisecondsSinceEpoch;
+  final storedTs = settings.getInt('sms_bal_ts', 0);
+  final storedBalance = settings.getInt('sms_bal_rial', 0);
+
+  if (ts > storedTs || (ts == storedTs && balance != storedBalance)) {
+    await settings.setInt('sms_bal_rial', balance);
+    await settings.setInt('sms_bal_ts', ts);
+  }
 }
 
 /// ذخیره پیامک تجزیه‌نشده، فقط در صورتی که کمتر از ۳۰ روز عمر داشته باشد.
