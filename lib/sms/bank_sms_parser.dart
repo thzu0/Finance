@@ -19,7 +19,11 @@ const Duration unparsedSmsRetentionPeriod = Duration(days: 30);
 /// حافظه‌ای باشند تا هیچ فایلی از تنظیمات کاربر خوانده یا تغییر داده نشود.
 abstract interface class SmsSettingsStore {
   int getInt(String key, int fallback);
-  Future<void> setInt(String key, int value);
+
+  Future<void> setBalanceAnchor({
+    required int timestamp,
+    required int balanceRial,
+  });
 }
 
 class _AppSettingsSmsSettingsStore implements SmsSettingsStore {
@@ -30,8 +34,13 @@ class _AppSettingsSmsSettingsStore implements SmsSettingsStore {
       AppSettings.instance.get<int>(key, fallback);
 
   @override
-  Future<void> setInt(String key, int value) =>
-      AppSettings.instance.set(key, value);
+  Future<void> setBalanceAnchor({
+    required int timestamp,
+    required int balanceRial,
+  }) => AppSettings.instance.setAll({
+    'sms_bal_ts': timestamp,
+    'sms_bal_rial': balanceRial,
+  });
 }
 
 /// شناسه‌ی یکتای پیامک: فرستنده + زمان دریافت + هش متن (نه SmsMessage.id)
@@ -172,8 +181,10 @@ Future<void> _updateBalanceAnchor(
   final storedBalance = settings.getInt('sms_bal_rial', 0);
 
   if (ts > storedTs || (ts == storedTs && balance != storedBalance)) {
-    await settings.setInt('sms_bal_rial', balance);
-    await settings.setInt('sms_bal_ts', ts);
+    await settings.setBalanceAnchor(
+      timestamp: ts,
+      balanceRial: balance,
+    );
   }
 }
 
