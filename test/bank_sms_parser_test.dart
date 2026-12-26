@@ -19,6 +19,19 @@ class _MemorySmsSettings implements SmsSettingsStore {
   }
 }
 
+class _FailOnceSmsSettings extends _MemorySmsSettings {
+  bool shouldFailTimestamp = true;
+
+  @override
+  Future<void> setInt(String key, int value) async {
+    if (key == 'sms_bal_ts' && shouldFailTimestamp) {
+      shouldFailTimestamp = false;
+      throw StateError('Simulated settings write failure');
+    }
+    await super.setInt(key, value);
+  }
+}
+
 const _bankSms = '''
 j.n.b: *بانک شهر*
 پرداخت قسط
@@ -127,6 +140,43 @@ void main() {
       expect(second, isFalse);
       expect(await readTransactions(), hasLength(1));
       expect(settings.writes, writesAfterFirstImport);
+    });
+
+    test('پس از خطای تنظیمات، اجرای مجدد لنگر را از تراکنش ثبت‌شده بازیابی می‌کند', () async {
+      final flakySettings = _FailOnceSmsSettings();
+
+      await expectLater(
+        importSmsForBank(
+          'Bank Shahr',
+          _bankSms,
+          receivedAt: receivedAt,
+          sender: 'bank-shahr',
+          databaseOverride: db,
+          settingsOverride: flakySettings,
+        ),
+        throwsStateError,
+      );
+
+      // تراکنش قبل از خطای تنظیمات ثبت شده و نباید دوباره ساخته شود.
+      expect(await readTransactions(), hasLength(1));
+      expect(flakySettings.getInt('sms_bal_ts', 0), 0);
+
+      final retried = await importSmsForBank(
+        'Bank Shahr',
+        _bankSms,
+        receivedAt: receivedAt,
+        sender: 'bank-shahr',
+        databaseOverride: db,
+        settingsOverride: flakySettings,
+      );
+
+      expect(retried, isFalse);
+      expect(await readTransactions(), hasLength(1));
+      expect(
+        flakySettings.getInt('sms_bal_ts', 0),
+        receivedAt.millisecondsSinceEpoch,
+      );
+      expect(flakySettings.getInt('sms_bal_rial', 0), 605840156);
     });
 
     test('پیامک مربوط به چهار رقم آخر حساب دیگر رد می‌شود', () async {
