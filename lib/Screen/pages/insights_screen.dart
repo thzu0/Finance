@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:finance/Constans/constans.dart';
+import 'package:finance/Screen/pages/noxa_plus_screen.dart';
+import 'package:finance/subscription/noxa_plus.dart';
 
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/database/database_provider.dart';
@@ -385,6 +387,21 @@ class _InsightsscreenState extends State<Insightsscreen> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
+                    if (p == _Period.year &&
+                        !NoxaPlusAccess.instance.canUse(
+                          NoxaPlusFeature.annualInsights,
+                        )) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const NoxaPlusScreen(
+                            requestedFeature: 'تحلیل سالانه',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+
                     _tooltipTimer?.cancel();
                     setState(() {
                       _period = p;

@@ -1,4 +1,6 @@
 import 'package:finance/Constans/constans.dart';
+import 'package:finance/Screen/pages/noxa_plus_screen.dart';
+import 'package:finance/subscription/noxa_plus.dart';
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/database/card_service.dart';
 import 'package:finance/services/pdf/pdf_report_service.dart';
@@ -54,6 +56,25 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
       ],
     );
     if (i == null || !mounted) return;
+
+    final requiresPlus = i == PdfRange.last3Months.index ||
+        i == PdfRange.all.index;
+    if (requiresPlus &&
+        !NoxaPlusAccess.instance.canUse(
+          NoxaPlusFeature.extendedPdfReports,
+        )) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoxaPlusScreen(
+            requestedFeature: i == PdfRange.last3Months.index
+                ? 'گزارش سه‌ماهه PDF'
+                : 'گزارش کامل PDF',
+          ),
+        ),
+      );
+      return;
+    }
 
     showGlassSnack(context, 'در حال ساختن PDF…');
     try {
