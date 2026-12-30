@@ -102,6 +102,9 @@ class SmsSyncService {
 
       if (!cards.hasCard() || !cards.isSmsParsingEnabled()) return 0;
 
+      final sender = cards.getSmsSender();
+      if (sender.isEmpty) return 0;
+
       final smsAccess = NoxaPlusAccess.instance;
       if (smsAccess.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
           !smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
@@ -118,10 +121,6 @@ class SmsSyncService {
         await cards.setSmsParsing(false);
         return 0;
       }
-
-      final sender = cards.getSmsSender();
-
-      if (sender.isEmpty) return 0;
 
       final last4 = cards.getSmsAccountLast4();
 

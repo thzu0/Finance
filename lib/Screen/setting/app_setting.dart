@@ -105,6 +105,10 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
       showGlassSnack(context, 'اول توی صفحه‌ی کارت‌ها، کارتت رو ذخیره کن');
       return;
     }
+    if (CardService.instance.getSmsSender().isEmpty) {
+      showGlassSnack(context, 'اول فرستنده‌ی پیامک بانکت رو توی صفحه‌ی کارت‌ها انتخاب کن');
+      return;
+    }
 
     final smsAccess = NoxaPlusAccess.instance;
     if (smsAccess.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
