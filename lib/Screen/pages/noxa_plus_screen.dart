@@ -433,7 +433,7 @@ class _NoxaPlusScreenState extends State<NoxaPlusScreen> {
       decoration: BoxDecoration(
         color: highlighted
             ? _purple.withValues(alpha: 0.14)
-            : Constans.cardBackground,
+            : Constans.surface,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: highlighted
