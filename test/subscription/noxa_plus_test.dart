@@ -55,6 +55,41 @@ void main() {
   });
 
   group('NoxaPlusAccess', () {
+    test('feature trials are exactly 30 days', () {
+      expect(
+        NoxaPlusAccess.trialDuration,
+        const Duration(days: 30),
+      );
+    });
+
+    test('trial expires at the exact 30-day boundary', () {
+      final start = DateTime(2026, 12, 1).millisecondsSinceEpoch;
+      expect(
+        NoxaPlusAccess.isTrialActiveAt(
+          start,
+          now: DateTime(2026, 12, 30, 23, 59),
+        ),
+        isTrue,
+      );
+      expect(
+        NoxaPlusAccess.isTrialActiveAt(
+          start,
+          now: DateTime(2026, 12, 31),
+        ),
+        isFalse,
+      );
+    });
+
+    test('missing trial start is not considered active', () {
+      expect(
+        NoxaPlusAccess.isTrialActiveAt(
+          0,
+          now: DateTime(2026, 12, 30),
+        ),
+        isFalse,
+      );
+    });
+
     test('remains locked without a verified provider', () async {
       final access = NoxaPlusAccess();
       await access.refresh();

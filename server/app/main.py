@@ -136,7 +136,7 @@ def normalize_subscription_response(
     )
 
 
-def _read_json_response(request: urllib.request.Request) -> dict:
+def _read_json_response(\n    request: urllib.request.Request,\n    *,\n    invalid_statuses: tuple[int, ...] = (400, 404, 410),\n) -> dict:
     try:
         with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
             value = json.loads(response.read().decode("utf-8"))
@@ -145,7 +145,7 @@ def _read_json_response(request: urllib.request.Request) -> dict:
         return value
     except urllib.error.HTTPError as error:
         # Never include the purchase token or full provider URL in logs/errors.
-        if error.code in (400, 404, 410):
+        if error.code in invalid_statuses:
             raise InvalidReceipt("The store rejected this purchase token.") from error
         raise ProviderUnavailable(
             f"The store verification service returned HTTP {error.code}."
@@ -185,7 +185,7 @@ def _bazaar_access_token() -> str:
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             method="POST",
         )
-        payload = _read_json_response(request)
+        payload = _read_json_response(request, invalid_statuses=())
         access_token = str(payload.get("access_token", "")).strip()
         if not access_token:
             raise ProviderUnavailable("Cafe Bazaar did not return an access token.")
