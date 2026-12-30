@@ -52,6 +52,18 @@ class NoxaPlusBillingService {
       );
     }
 
+    final capabilities = await backend.getCapabilities();
+    final serverVerificationReady = _storeName == 'bazaar'
+        ? capabilities['bazaarSubscriptions'] == true
+        : capabilities['myketSubscriptions'] == true;
+    if (!serverVerificationReady) {
+      throw StateError(
+        _storeName == 'bazaar'
+            ? 'Cafe Bazaar subscription verification is not configured on the server.'
+            : 'Myket subscription S2S verification is not configured on the server.',
+      );
+    }
+
     final iap = IranIap(
       config: IranIapConfig(
         storePublicKey: _storeName == 'myket' ? _myketPublicKey : null,

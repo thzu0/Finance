@@ -66,6 +66,12 @@ class _NoxaPlusScreenState extends State<NoxaPlusScreen> {
     if (message.contains('MYKET_PUBLIC_KEY')) {
       return 'کلید عمومی مایکت در تنظیمات نسخه‌ی برنامه وارد نشده است.';
     }
+    if (message.contains('Myket subscription S2S')) {
+      return 'اعتبارسنجی امن اشتراک مایکت هنوز روی سرور تنظیم نشده؛ تا آن زمان خرید مایکت غیرفعال است.';
+    }
+    if (message.contains('Cafe Bazaar subscription verification')) {
+      return 'اطلاعات اعتبارسنجی بازار روی سرور تنظیم نشده؛ خرید تا زمان تکمیل تنظیمات غیرفعال است.';
+    }
     return 'ارتباط با فروشگاه یا سرور برقرار نشد. اینترنت و تنظیمات پرداخت را بررسی کن و دوباره تلاش کن.';
   }
 

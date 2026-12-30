@@ -514,6 +514,26 @@ def health() -> dict:
     return {"ok": True}
 
 
+@app.get("/v1/billing/capabilities")
+def billing_capabilities() -> dict:
+    bazaar_configured = bool(
+        os.getenv("BAZAAR_ACCESS_TOKEN", "").strip()
+        or (
+            os.getenv("BAZAAR_CLIENT_ID", "").strip()
+            and os.getenv("BAZAAR_CLIENT_SECRET", "").strip()
+            and os.getenv("BAZAAR_REFRESH_TOKEN", "").strip()
+        )
+    )
+    myket_configured = bool(
+        os.getenv("MYKET_ACCESS_TOKEN", "").strip()
+        and os.getenv("MYKET_SUBSCRIPTION_VERIFY_URL_TEMPLATE", "").strip()
+    )
+    return {
+        "bazaarSubscriptions": bazaar_configured,
+        "myketSubscriptions": myket_configured,
+    }
+
+
 @app.get("/v1/billing/entitlement")
 def get_entitlement(
     installation_header: str | None = Header(default=None, alias="X-Installation-Id"),

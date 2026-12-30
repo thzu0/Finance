@@ -89,6 +89,15 @@ class NoxaPlusBackendClient implements NoxaPlusEntitlementProvider {
     return NoxaPlusEntitlement.fromJson(response);
   }
 
+
+  Future<Map<String, bool>> getCapabilities() async {
+    final response = await _request('GET', '/v1/billing/capabilities');
+    return {
+      'bazaarSubscriptions': response['bazaarSubscriptions'] == true,
+      'myketSubscriptions': response['myketSubscriptions'] == true,
+    };
+  }
+
   Future<void> verifyPurchase({
     required String store,
     required String productId,

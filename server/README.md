@@ -91,6 +91,7 @@ hex identifier generated and stored by Flutter Secure Storage.
   store SDK. The same verified token may be restored to another install.
 - `POST /v1/billing/refresh`: re-query tokens already claimed by this install.
 - `GET /v1/billing/entitlement`: return the current entitlement and expiry.
+- `GET /v1/billing/capabilities`: tells the client which store's server verification is configured, so unsupported checkout is disabled.
 - `GET /healthz`: health probe.
 
 The installation ID is an unguessable installation credential, not a full
