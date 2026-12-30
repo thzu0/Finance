@@ -30,6 +30,18 @@ def test_normalizes_active_bazaar_subscription_expiry():
     assert result.expires_at > utcnow()
 
 
+def test_supports_a_store_specific_expiry_field():
+    expiry = int((utcnow() + timedelta(days=30)).timestamp() * 1000)
+    result = normalize_subscription_response(
+        "myket",
+        "noxa_plus_monthly",
+        {"purchaseState": 0, "myketSubscriptionExpiry": expiry},
+        expiry_field="myketSubscriptionExpiry",
+    )
+
+    assert result.expires_at > utcnow()
+
+
 def test_rejects_non_completed_purchase():
     with pytest.raises(InvalidReceipt):
         normalize_subscription_response(

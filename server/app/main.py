@@ -103,6 +103,8 @@ def normalize_subscription_response(
     store: Literal["bazaar", "myket"],
     product_id: str,
     payload: dict,
+    *,
+    expiry_field: str = "validUntilTimestampMsec",
 ) -> VerifiedSubscription:
     """Normalise store JSON and fail closed when no verifiable expiry exists."""
     data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
@@ -111,7 +113,8 @@ def normalize_subscription_response(
         raise InvalidReceipt("The store did not report a completed purchase.")
 
     expiry = (
-        _parse_millis(data.get("validUntilTimestampMsec"))
+        _parse_millis(data.get(expiry_field))
+        or _parse_millis(data.get("validUntilTimestampMsec"))
         or _parse_millis(data.get("expiryTimeMillis"))
     )
     if expiry is None:
@@ -248,16 +251,42 @@ def verify_myket_subscription(
     if not url.startswith("https://"):
         raise ProviderUnavailable("Myket verification endpoint must use HTTPS.")
 
+    method = os.getenv("MYKET_SUBSCRIPTION_VERIFY_METHOD", "POST").strip().upper()
+    if method not in {"GET", "POST"}:
+        raise ProviderUnavailable(
+            "MYKET_SUBSCRIPTION_VERIFY_METHOD must be GET or POST."
+        )
+
+    headers = {
+        "X-Access-Token": access_token,
+        "Accept": "application/json",
+    }
+    body = None
+    if method == "POST":
+        headers["Content-Type"] = "application/json"
+        body = json.dumps({"tokenId": purchase_token}).encode("utf-8")
+
     request = urllib.request.Request(
         url,
-        headers={
-            "X-Access-Token": access_token,
-            "Accept": "application/json",
-        },
-        method="GET",
+        data=body,
+        headers=headers,
+        method=method,
     )
     payload = _read_json_response(request)
-    return normalize_subscription_response("myket", product_id, payload)
+    expiry_field = os.getenv(
+        "MYKET_SUBSCRIPTION_EXPIRY_FIELD",
+        "validUntilTimestampMsec",
+    ).strip()
+    if not expiry_field:
+        raise ProviderUnavailable(
+            "MYKET_SUBSCRIPTION_EXPIRY_FIELD cannot be empty."
+        )
+    return normalize_subscription_response(
+        "myket",
+        product_id,
+        payload,
+        expiry_field=expiry_field,
+    )
 
 
 def verify_store_subscription(
@@ -535,9 +564,18 @@ def billing_capabilities() -> dict:
             and os.getenv("BAZAAR_REFRESH_TOKEN", "").strip()
         )
     )
+    myket_method = os.getenv(
+        "MYKET_SUBSCRIPTION_VERIFY_METHOD",
+        "POST",
+    ).strip().upper()
     myket_credentials = bool(
         os.getenv("MYKET_ACCESS_TOKEN", "").strip()
         and os.getenv("MYKET_SUBSCRIPTION_VERIFY_URL_TEMPLATE", "").strip()
+        and myket_method in {"GET", "POST"}
+        and os.getenv(
+            "MYKET_SUBSCRIPTION_EXPIRY_FIELD",
+            "validUntilTimestampMsec",
+        ).strip()
     )
     return {
         "bazaarSubscriptions": encryption_ready and package_ready and bazaar_credentials,
