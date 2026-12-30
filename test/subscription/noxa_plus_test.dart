@@ -34,6 +34,37 @@ void main() {
       expect(access.canUse(NoxaPlusFeature.extendedPdfReports), isTrue);
     });
 
+    test('trial is active before the 30-day boundary', () {
+      final start = DateTime(2026, 12, 1).millisecondsSinceEpoch;
+
+      expect(
+        NoxaPlusAccess.isTrialActiveAt(
+          start,
+          now: DateTime(2026, 12, 30, 23, 59),
+        ),
+        isTrue,
+      );
+    });
+
+    test('trial expires at the exact 30-day boundary', () {
+      final start = DateTime(2026, 12, 1).millisecondsSinceEpoch;
+
+      expect(
+        NoxaPlusAccess.isTrialActiveAt(
+          start,
+          now: DateTime(2026, 12, 31),
+        ),
+        isFalse,
+      );
+    });
+
+    test('missing trial start is not treated as an active trial', () {
+      expect(
+        NoxaPlusAccess.isTrialActiveAt(0, now: DateTime(2026, 12, 2)),
+        isFalse,
+      );
+    });
+
     test('keeps Plus features locked when the provider says the plan is inactive', () async {
       final access = NoxaPlusAccess(
         provider: _FakeEntitlementProvider(false),
