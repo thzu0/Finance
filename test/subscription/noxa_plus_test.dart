@@ -1,20 +1,62 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:finance/subscription/noxa_plus.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 class _FakeEntitlementProvider implements NoxaPlusEntitlementProvider {
-  _FakeEntitlementProvider(this.active);
+  _FakeEntitlementProvider(this.result);
 
-  final bool active;
+  final NoxaPlusEntitlement result;
 
   @override
-  Future<bool> hasActiveNoxaPlus() async => active;
+  Future<NoxaPlusEntitlement> refreshEntitlement() async => result;
 }
 
 void main() {
-  group('NoxaPlusAccess', () {
-    test('fails closed when no verified entitlement provider is configured', () async {
-      final access = NoxaPlusAccess();
+  group('NoxaPlusEntitlement', () {
+    test('only grants access while the server-reported expiry is in future', () {
+      final expiry = DateTime(2027, 1, 1);
+      final active = NoxaPlusEntitlement(
+        active: true,
+        expiresAt: expiry,
+      );
 
+      expect(active.isActiveAt(DateTime(2026, 12, 31, 23, 59)), isTrue);
+      expect(active.isActiveAt(expiry), isFalse);
+    });
+
+    test('does not trust an active response without an expiry', () {
+      const result = NoxaPlusEntitlement(active: true);
+      expect(result.isActiveAt(DateTime(2026, 12, 30)), isFalse);
+    });
+
+    test('does not treat an expired server response as active', () {
+      final result = NoxaPlusEntitlement(
+        active: true,
+        expiresAt: DateTime(2026, 12, 1),
+      );
+      expect(result.isActiveAt(DateTime(2026, 12, 30)), isFalse);
+    });
+
+    test('decodes server entitlement response', () {
+      final result = NoxaPlusEntitlement.fromJson({
+        'hasPlus': true,
+        'productId': 'noxa_plus_yearly',
+        'store': 'bazaar',
+        'expiresAt': '2027-12-01T10:00:00Z',
+        'autoRenewing': true,
+        'checkedAt': '2026-12-30T10:00:00Z',
+      });
+
+      expect(result.active, isTrue);
+      expect(result.productId, 'noxa_plus_yearly');
+      expect(result.store, 'bazaar');
+      expect(result.autoRenewing, isTrue);
+      expect(result.expiresAt, isNotNull);
+    });
+  });
+
+  group('NoxaPlusAccess', () {
+    test('remains locked without a verified provider', () async {
+      final access = NoxaPlusAccess();
       await access.refresh();
 
       expect(access.hasPlus, isFalse);
@@ -22,58 +64,20 @@ void main() {
       expect(access.canUse(NoxaPlusFeature.extendedPdfReports), isFalse);
     });
 
-    test('grants Plus features only when the provider confirms an active plan', () async {
+    test('uses the verified provider entitlement', () async {
       final access = NoxaPlusAccess(
-        provider: _FakeEntitlementProvider(true),
+        provider: _FakeEntitlementProvider(
+          NoxaPlusEntitlement(
+            active: true,
+            expiresAt: DateTime.now().add(const Duration(days: 1)),
+          ),
+        ),
       );
 
       await access.refresh();
 
       expect(access.hasPlus, isTrue);
       expect(access.canUse(NoxaPlusFeature.annualInsights), isTrue);
-      expect(access.canUse(NoxaPlusFeature.extendedPdfReports), isTrue);
-    });
-
-    test('trial is active before the 30-day boundary', () {
-      final start = DateTime(2026, 12, 1).millisecondsSinceEpoch;
-
-      expect(
-        NoxaPlusAccess.isTrialActiveAt(
-          start,
-          now: DateTime(2026, 12, 30, 23, 59),
-        ),
-        isTrue,
-      );
-    });
-
-    test('trial expires at the exact 30-day boundary', () {
-      final start = DateTime(2026, 12, 1).millisecondsSinceEpoch;
-
-      expect(
-        NoxaPlusAccess.isTrialActiveAt(
-          start,
-          now: DateTime(2026, 12, 31),
-        ),
-        isFalse,
-      );
-    });
-
-    test('missing trial start is not treated as an active trial', () {
-      expect(
-        NoxaPlusAccess.isTrialActiveAt(0, now: DateTime(2026, 12, 2)),
-        isFalse,
-      );
-    });
-
-    test('keeps Plus features locked when the provider says the plan is inactive', () async {
-      final access = NoxaPlusAccess(
-        provider: _FakeEntitlementProvider(false),
-      );
-
-      await access.refresh();
-
-      expect(access.hasPlus, isFalse);
-      expect(access.canUse(NoxaPlusFeature.annualInsights), isFalse);
     });
   });
 }

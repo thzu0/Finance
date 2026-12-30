@@ -1,8 +1,4 @@
-/// Noxa Plus plan, feature trials, and entitlement policy.
-///
-/// Paid access is authorized only by a trusted provider that verifies store
-/// receipts on a backend. Free trials are tracked separately in secure storage;
-/// they are not a substitute for server-side subscription verification.
+/// Noxa Plus plan, feature trials, and verified subscription entitlement.
 import 'package:finance/security/service/secure_store.dart';
 
 enum NoxaPlusFeature {
@@ -12,10 +8,61 @@ enum NoxaPlusFeature {
   extendedPdfReports,
 }
 
+class NoxaPlusEntitlement {
+  const NoxaPlusEntitlement({
+    required this.active,
+    this.productId,
+    this.store,
+    this.expiresAt,
+    this.autoRenewing = false,
+    this.checkedAt,
+  });
+
+  const NoxaPlusEntitlement.inactive()
+    : active = false,
+      productId = null,
+      store = null,
+      expiresAt = null,
+      autoRenewing = false,
+      checkedAt = null;
+
+  final bool active;
+  final String? productId;
+  final String? store;
+  final DateTime? expiresAt;
+  final bool autoRenewing;
+  final DateTime? checkedAt;
+
+  bool isActiveAt(DateTime now) =>
+      active && expiresAt != null && now.isBefore(expiresAt!);
+
+  factory NoxaPlusEntitlement.fromJson(Map<String, dynamic> json) {
+    final rawExpiry = json['expiresAt'];
+    final expiry = rawExpiry is String
+        ? DateTime.tryParse(rawExpiry)?.toLocal()
+        : null;
+    final rawChecked = json['checkedAt'];
+    final checked = rawChecked is String
+        ? DateTime.tryParse(rawChecked)?.toLocal()
+        : null;
+
+    return NoxaPlusEntitlement(
+      active: json['hasPlus'] == true &&
+          expiry != null &&
+          DateTime.now().isBefore(expiry),
+      productId: json['productId'] as String?,
+      store: json['store'] as String?,
+      expiresAt: expiry,
+      autoRenewing: json['autoRenewing'] == true,
+      checkedAt: checked,
+    );
+  }
+}
+
 abstract interface class NoxaPlusEntitlementProvider {
-  /// Returns true only after the store purchase has been verified and the
-  /// entitlement is active on the trusted backend.
-  Future<bool> hasActiveNoxaPlus();
+  /// Refreshes the store receipt(s) on the trusted backend and returns the
+  /// entitlement currently valid for this installation.
+  Future<NoxaPlusEntitlement> refreshEntitlement();
 }
 
 class NoxaPlusAccess {
@@ -33,16 +80,15 @@ class NoxaPlusAccess {
   static const String _monthlyInsightsTrialKey =
       'noxa_trial_monthly_insights_started_at_ms';
 
-  /// Configure this with a server-verified entitlement provider when the
-  /// Cafe Bazaar / Myket billing flow and backend are ready.
   static void configureProvider(NoxaPlusEntitlementProvider provider) {
     _instance = NoxaPlusAccess(provider: provider);
   }
 
   final NoxaPlusEntitlementProvider? _provider;
-  bool _hasPlus = false;
+  NoxaPlusEntitlement _entitlement = const NoxaPlusEntitlement.inactive();
 
-  bool get hasPlus => _hasPlus;
+  NoxaPlusEntitlement get entitlement => _entitlement;
+  bool get hasPlus => _entitlement.isActiveAt(DateTime.now());
 
   String? _trialKey(NoxaPlusFeature feature) => switch (feature) {
     NoxaPlusFeature.bankSmsImport => _bankSmsTrialKey,
@@ -61,14 +107,14 @@ class NoxaPlusAccess {
   bool hasTrialStarted(NoxaPlusFeature feature) =>
       _trialStartMillis(feature) != null;
 
-  /// Starts a feature's 30-day trial only on its first activation.
-  /// Turning a feature off and on again never restarts its trial.
+  /// Starts a feature's 30-day trial only once. Disabling and re-enabling a
+  /// feature, or clearing app preferences, does not restart this trial.
   Future<void> startTrialIfNeeded(
     NoxaPlusFeature feature, {
     DateTime? now,
   }) async {
     final key = _trialKey(feature);
-    if (key == null || _hasPlus) return;
+    if (key == null || hasPlus) return;
 
     final store = SecureStore.instance;
     await store.load();
@@ -79,15 +125,14 @@ class NoxaPlusAccess {
   }
 
   bool canUse(NoxaPlusFeature feature, {DateTime? now}) {
-    if (_hasPlus) return true;
+    final at = now ?? DateTime.now();
+    if (_entitlement.isActiveAt(at)) return true;
 
     final startedAt = _trialStartMillis(feature);
     if (startedAt == null) return false;
-
-    return isTrialActiveAt(startedAt, now: now);
+    return isTrialActiveAt(startedAt, now: at);
   }
 
-  /// Pure time check kept separate so the trial boundary can be unit-tested.
   static bool isTrialActiveAt(int startedAtMillis, {DateTime? now}) {
     if (startedAtMillis <= 0) return false;
     final startedAt = DateTime.fromMillisecondsSinceEpoch(startedAtMillis);
@@ -112,25 +157,29 @@ class NoxaPlusAccess {
     NoxaPlusFeature feature, {
     DateTime? now,
   }) {
-    if (_hasPlus) return null;
+    if (_entitlement.isActiveAt(now ?? DateTime.now())) return null;
     final remaining = trialRemaining(feature, now: now);
     if (remaining == null) return null;
     return (remaining.inSeconds / Duration.secondsPerDay).ceil();
   }
 
-  /// Refreshes the entitlement. Missing provider or verification errors never
-  /// unlock paid functionality.
+  /// The server response is the only source of paid access. If refresh fails,
+  /// no new access is granted; an already verified response remains bounded by
+  /// its store-reported expiry time.
   Future<void> refresh() async {
     final provider = _provider;
     if (provider == null) {
-      _hasPlus = false;
+      _entitlement = const NoxaPlusEntitlement.inactive();
       return;
     }
 
     try {
-      _hasPlus = await provider.hasActiveNoxaPlus();
+      final result = await provider.refreshEntitlement();
+      _entitlement = result;
     } catch (_) {
-      _hasPlus = false;
+      if (!_entitlement.isActiveAt(DateTime.now())) {
+        _entitlement = const NoxaPlusEntitlement.inactive();
+      }
       rethrow;
     }
   }
