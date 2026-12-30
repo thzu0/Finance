@@ -318,11 +318,9 @@ class _CreditCardScreenState extends State<CreditCardScreen>
       return;
     }
 
-    await NoxaPlusAccess.instance.startTrialIfNeeded(
-      NoxaPlusFeature.bankSmsImport,
-    );
-    if (!mounted) return;
-    if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
+    final smsAccess = NoxaPlusAccess.instance;
+    if (smsAccess.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
+        !smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
       await Navigator.push(
         context,
         MaterialPageRoute(
@@ -339,6 +337,32 @@ class _CreditCardScreenState extends State<CreditCardScreen>
 
     switch (result) {
       case SmsPermissionResult.granted:
+        try {
+          await smsAccess.startTrialIfNeeded(
+            NoxaPlusFeature.bankSmsImport,
+          );
+        } catch (_) {
+          await SmsPermissionService.disable();
+          if (!mounted) return;
+          setState(() => _smsEnabled = false);
+          showGlassSnack(context, 'شروع دوره‌ی رایگان پیامک ناموفق بود');
+          return;
+        }
+        if (!mounted) return;
+        if (!smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
+          await SmsPermissionService.disable();
+          if (!mounted) return;
+          setState(() => _smsEnabled = false);
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const NoxaPlusScreen(
+                requestedFeature: 'خواندن خودکار پیامک بانکی',
+              ),
+            ),
+          );
+          return;
+        }
         setState(() => _smsEnabled = true);
         final n = await SmsSyncService.sync();
         if (!mounted) return;
@@ -382,11 +406,9 @@ class _CreditCardScreenState extends State<CreditCardScreen>
 
   Future<void> _pickSender() async {
     try {
-      await NoxaPlusAccess.instance.startTrialIfNeeded(
-        NoxaPlusFeature.bankSmsImport,
-      );
-      if (!mounted) return;
-      if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
+      final smsAccess = NoxaPlusAccess.instance;
+      if (smsAccess.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
+          !smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
         await Navigator.push(
           context,
           MaterialPageRoute(

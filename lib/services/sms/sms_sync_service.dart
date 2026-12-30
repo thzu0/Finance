@@ -41,15 +41,21 @@ class SmsSyncService {
   /// فرستنده‌هایی که در اینباکس پیامک تراکنشی دارند، به ترتیب تعداد.
   /// null یعنی دسترسی پیامک داده نشد.
   static Future<List<({String address, int count})>?> discoverSenders() async {
-    await NoxaPlusAccess.instance.startTrialIfNeeded(
-      NoxaPlusFeature.bankSmsImport,
-    );
-    if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
+    final access = NoxaPlusAccess.instance;
+    if (access.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
+        !access.canUse(NoxaPlusFeature.bankSmsImport)) {
       throw StateError('Noxa Plus is required after the bank SMS trial expires.');
     }
+
     if (!await Permission.sms.isGranted &&
         !(await Permission.sms.request()).isGranted) {
       return null;
+    }
+
+    // The free period starts only after SMS permission is actually granted.
+    await access.startTrialIfNeeded(NoxaPlusFeature.bankSmsImport);
+    if (!access.canUse(NoxaPlusFeature.bankSmsImport)) {
+      throw StateError('Noxa Plus is required after the bank SMS trial expires.');
     }
 
     final messages = await SmsQuery().querySms(count: 1000);
