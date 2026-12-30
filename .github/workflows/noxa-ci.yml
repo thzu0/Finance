@@ -22,6 +22,10 @@ jobs:
           cache: true
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Check Cafe Bazaar Android integration
+        run: dart run iran_iap doctor --store bazaar
+      - name: Check Myket Android integration
+        run: dart run iran_iap doctor --store myket
       - name: Analyze
         run: flutter analyze --no-fatal-infos
       - name: Test
