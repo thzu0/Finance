@@ -35,7 +35,10 @@ class NoxaPlusAccess {
   bool get hasPlus => _hasPlus;
 
   /// All features in [NoxaPlusFeature] are Plus-only.
-  bool canUse(NoxaPlusFeature feature) => _hasPlus;
+  bool canUse(NoxaPlusFeature feature) => switch (feature) {
+    NoxaPlusFeature.annualInsights => _hasPlus,
+    NoxaPlusFeature.extendedPdfReports => _hasPlus,
+  };
 
   /// Refreshes the entitlement. Missing provider or verification errors never
   /// unlock paid functionality.

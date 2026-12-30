@@ -66,7 +66,7 @@ class NoxaPlusScreen extends StatelessWidget {
             GlassTile(
               icon: Icons.calendar_month_outlined,
               title: 'اشتراک ماهانه',
-              subtitle: 'تمدید هر ۳۰ روز',
+              subtitle: 'تمدید ماهانه',
               trailing: Text(
                 NoxaPlusPricing.monthlyPriceLabel,
                 style: glassText(15, color: Constans.textPrimary),
