@@ -1,4 +1,4 @@
-/// Noxa Plus plan, feature trials, and verified subscription entitlement.
+// Noxa Plus plan, feature trials, and verified subscription entitlement.
 import 'package:finance/security/service/secure_store.dart';
 
 enum NoxaPlusFeature {
@@ -66,8 +66,7 @@ abstract interface class NoxaPlusEntitlementProvider {
 }
 
 class NoxaPlusAccess {
-  NoxaPlusAccess({NoxaPlusEntitlementProvider? provider})
-    : _provider = provider;
+  NoxaPlusAccess({this._provider});
 
   static NoxaPlusAccess _instance = NoxaPlusAccess();
 

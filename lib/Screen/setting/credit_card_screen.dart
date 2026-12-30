@@ -321,6 +321,7 @@ class _CreditCardScreenState extends State<CreditCardScreen>
     await NoxaPlusAccess.instance.startTrialIfNeeded(
       NoxaPlusFeature.bankSmsImport,
     );
+    if (!mounted) return;
     if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
       await Navigator.push(
         context,
@@ -384,6 +385,7 @@ class _CreditCardScreenState extends State<CreditCardScreen>
       await NoxaPlusAccess.instance.startTrialIfNeeded(
         NoxaPlusFeature.bankSmsImport,
       );
+      if (!mounted) return;
       if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
         await Navigator.push(
           context,

@@ -109,6 +109,7 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
     await NoxaPlusAccess.instance.startTrialIfNeeded(
       NoxaPlusFeature.bankSmsImport,
     );
+    if (!mounted) return;
     if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
       await Navigator.push(
         context,
