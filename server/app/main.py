@@ -510,6 +510,15 @@ def health() -> dict:
     return {"ok": True}
 
 
+@app.get("/v1/billing/entitlement")
+def get_entitlement(
+    installation_header: str | None = Header(default=None, alias="X-Installation-Id"),
+) -> dict:
+    installation_id = _validate_installation_id(installation_header)
+    _rate_limit(installation_id)
+    return _entitlement_payload(installation_id)
+
+
 @app.post("/v1/billing/verify")
 def verify_purchase(
     purchase: PurchaseInput,

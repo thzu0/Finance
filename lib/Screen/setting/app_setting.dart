@@ -217,7 +217,11 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
               title: 'خواندن خودکار پیامک',
               subtitle: _smsEnabled
                   ? 'فعال — تراکنش‌های بانکی خودکار ثبت می‌شن'
-                  : '۳۰ روز اول رایگان؛ بعد از آن با Noxa Plus',
+                  : (NoxaPlusAccess.instance.trialDaysRemaining(
+                            NoxaPlusFeature.bankSmsImport,
+                          ) == 0
+                          ? 'دوره‌ی ۳۰ روزه تمام شده؛ برای ادامه Noxa Plus بگیر'
+                          : '۳۰ روز اول رایگان؛ بعد از آن با Noxa Plus'),
               value: _smsEnabled,
               onChanged: _toggleSms,
             ),

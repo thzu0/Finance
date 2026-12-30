@@ -353,6 +353,7 @@ class _NoxaPlusScreenState extends State<NoxaPlusScreen> {
         _access.trialDaysRemaining(NoxaPlusFeature.monthlyInsights);
 
     String status(int? days) {
+      if (_access.hasPlus) return 'با اشتراک Noxa Plus فعال است.';
       if (days == null) return 'هنوز شروع نشده؛ با اولین استفاده ۳۰ روز رایگان فعال می‌شود.';
       if (days == 0) return 'دوره‌ی رایگان تمام شده است.';
       return '$days روز از دوره‌ی رایگان باقی مانده است.';

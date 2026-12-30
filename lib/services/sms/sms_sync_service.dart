@@ -2,6 +2,7 @@ import 'package:finance/database/app_setting.dart';
 import 'package:finance/subscription/noxa_plus.dart';
 import 'package:finance/database/card_service.dart';
 import 'package:finance/database/database_provider.dart';
+import 'package:finance/database/transaction_repository.dart';
 import 'package:finance/sms/bank_sms_parser.dart';
 import 'package:finance/sms/sms_parser.dart';
 import 'package:flutter/foundation.dart';
@@ -98,6 +99,8 @@ class SmsSyncService {
         NoxaPlusFeature.bankSmsImport,
       );
       if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
+        await freezeBalanceOffset();
+        await cards.setSmsParsing(false);
         return 0;
       }
       if (!await Permission.sms.isGranted) return 0;
