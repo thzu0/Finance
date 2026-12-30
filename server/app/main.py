@@ -136,7 +136,11 @@ def normalize_subscription_response(
     )
 
 
-def _read_json_response(\n    request: urllib.request.Request,\n    *,\n    invalid_statuses: tuple[int, ...] = (400, 404, 410),\n) -> dict:
+def _read_json_response(
+    request: urllib.request.Request,
+    *,
+    invalid_statuses: tuple[int, ...] = (400, 404, 410),
+) -> dict:
     try:
         with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
             value = json.loads(response.read().decode("utf-8"))
