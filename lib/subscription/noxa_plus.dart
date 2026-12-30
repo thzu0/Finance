@@ -80,7 +80,14 @@ class NoxaPlusAccess {
       'noxa_trial_monthly_insights_started_at_ms';
 
   static void configureProvider(NoxaPlusEntitlementProvider provider) {
-    _instance = NoxaPlusAccess(provider: provider);
+    final current = _instance;
+    if (identical(current._provider, provider)) return;
+
+    // Replacing/reconfiguring the API provider must not discard a previously
+    // verified entitlement while it is still within its store-reported expiry.
+    final next = NoxaPlusAccess(provider: provider)
+      .._entitlement = current._entitlement;
+    _instance = next;
   }
 
   final NoxaPlusEntitlementProvider? _provider;
