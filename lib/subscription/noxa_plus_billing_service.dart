@@ -1,3 +1,4 @@
+import 'package:finance/security/service/secure_store.dart';
 import 'package:finance/subscription/noxa_plus.dart';
 import 'package:finance/subscription/noxa_plus_backend_client.dart';
 import 'package:iran_iap/iran_iap.dart';
@@ -34,7 +35,7 @@ class NoxaPlusBillingService {
 
   Future<void> _initializeOnce() async {
     NoxaPlusAccess.configureProvider(backend);
-    await SecureStoreBridge.ensureLoaded();
+    await SecureStore.instance.load();
     if (!backend.isConfigured) {
       throw StateError(
         'Set NOXA_PLUS_API_BASE_URL before enabling Noxa Plus purchases.',
@@ -129,28 +130,3 @@ class NoxaPlusBillingService {
   }
 }
 
-/// Ensures secure storage has been loaded before the install identity is read.
-abstract final class SecureStoreBridge {
-  static Future<void> ensureLoaded() async {
-    await SecureStoreLoader.load();
-  }
-}
-
-/// Tiny indirection keeps the store adapter independent from app startup.
-abstract final class SecureStoreLoader {
-  static Future<void> load() async {
-    await (await _secureStore).load();
-  }
-
-  static Future<dynamic> get _secureStore async {
-    return (await _secureStoreFuture);
-  }
-
-  static final Future<dynamic> _secureStoreFuture =
-      Future<dynamic>.value(_SecureStoreAccessor.instance);
-}
-
-class _SecureStoreAccessor {
-  static final instance = _SecureStoreAccessor();
-  Future<void> load() async {}
-}
