@@ -44,7 +44,7 @@ rather than inventing an expiry or granting access without verification.
    cannot be revalidated.
 5. Configure Bazaar OAuth credentials (recommended) or a current access token.
 6. Set the verified Myket subscription URL only after confirming it with Myket.
-7. Start the API:
+8. Start the API:
 
    ```bash
    docker compose up -d --build

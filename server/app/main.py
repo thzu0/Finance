@@ -516,7 +516,18 @@ def health() -> dict:
 
 @app.get("/v1/billing/capabilities")
 def billing_capabilities() -> dict:
-    bazaar_configured = bool(
+    # Do not open a checkout sheet unless the server can persist tokens safely
+    # and is configured for the production package registered in the stores.
+    try:
+        _fernet()
+        encryption_ready = True
+    except ProviderUnavailable:
+        encryption_ready = False
+
+    package_ready = bool(
+        PACKAGE_NAME and PACKAGE_NAME != "com.example.finance"
+    )
+    bazaar_credentials = bool(
         os.getenv("BAZAAR_ACCESS_TOKEN", "").strip()
         or (
             os.getenv("BAZAAR_CLIENT_ID", "").strip()
@@ -524,13 +535,13 @@ def billing_capabilities() -> dict:
             and os.getenv("BAZAAR_REFRESH_TOKEN", "").strip()
         )
     )
-    myket_configured = bool(
+    myket_credentials = bool(
         os.getenv("MYKET_ACCESS_TOKEN", "").strip()
         and os.getenv("MYKET_SUBSCRIPTION_VERIFY_URL_TEMPLATE", "").strip()
     )
     return {
-        "bazaarSubscriptions": bazaar_configured,
-        "myketSubscriptions": myket_configured,
+        "bazaarSubscriptions": encryption_ready and package_ready and bazaar_credentials,
+        "myketSubscriptions": encryption_ready and package_ready and myket_credentials,
     }
 
 

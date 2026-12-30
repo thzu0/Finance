@@ -114,8 +114,11 @@ class NoxaPlusAccess {
     DateTime? now,
   }) async {
     final key = _trialKey(feature);
-    if (key == null || hasPlus) return;
+    if (key == null) return;
 
+    // Record the first real use even if the user already has Plus. Otherwise
+    // someone could pay first and receive a fresh 30-day free period after the
+    // paid subscription expires.
     final store = SecureStore.instance;
     await store.load();
     if (store.get(key).isNotEmpty) return;
