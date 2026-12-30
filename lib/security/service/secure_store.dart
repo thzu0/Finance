@@ -48,6 +48,9 @@ class SecureStore implements PinStorage {
     _databaseKey,
     'pin_failed_attempts',
     'pin_locked_until_ms',
+    'noxa_trial_bank_sms_started_at_ms',
+    'noxa_trial_monthly_insights_started_at_ms',
+    'noxa_installation_id',
   ];
 
   final Map<String, String> _cache = {};
@@ -139,10 +142,33 @@ class SecureStore implements PinStorage {
     await load();
 
     for (final key in keys) {
-      if (key == _databaseKey) continue;
+      // Feature trial timestamps survive a user-data reset so the free
+      // trial cannot be restarted by clearing the app's local profile.
+      if (key == _databaseKey ||
+          key == 'noxa_installation_id' ||
+          key == 'noxa_trial_bank_sms_started_at_ms' ||
+          key == 'noxa_trial_monthly_insights_started_at_ms') {
+        continue;
+      }
 
       await remove(key);
     }
+  }
+
+
+  /// Stable random identifier used only to look up this installation's
+  /// billing entitlement. A store receipt is still required to grant access.
+  Future<String> getOrCreateInstallationId() async {
+    await load();
+    const key = 'noxa_installation_id';
+    final existing = get(key);
+    if (existing.isNotEmpty) return existing;
+
+    final random = Random.secure();
+    final bytes = List<int>.generate(32, (_) => random.nextInt(256));
+    final id = bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    await set(key, id);
+    return id;
   }
 
   /// دریافت کلید دیتابیس

@@ -15,6 +15,7 @@ import 'package:finance/services/notification/notification_scheduler.dart';
 
 import 'package:finance/services/prefs_service.dart';
 import 'package:finance/services/sms/sms_sync_service.dart';
+import 'package:finance/subscription/noxa_plus_billing_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -142,8 +143,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
     WidgetsBinding.instance.addObserver(this);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      SmsSyncService.sync();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await NoxaPlusBillingService.instance.refreshEntitlement();
+      } catch (e) {
+        debugPrint('Noxa Plus entitlement refresh failed: ${e.runtimeType}');
+      }
+      await SmsSyncService.sync();
     });
   }
 
@@ -156,6 +162,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      NoxaPlusBillingService.instance.refreshEntitlement().catchError((error) {
+        debugPrint('Noxa Plus entitlement refresh failed: ${error.runtimeType}');
+      });
       SmsSyncService.sync();
     }
   }

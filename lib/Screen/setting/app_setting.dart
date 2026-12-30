@@ -1,4 +1,6 @@
 import 'package:finance/Constans/constans.dart';
+import 'package:finance/Screen/pages/noxa_plus_screen.dart';
+import 'package:finance/subscription/noxa_plus.dart';
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/database/card_service.dart';
 import 'package:finance/services/pdf/pdf_report_service.dart';
@@ -47,6 +49,7 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
       context,
       title: 'بازه‌ی گزارش',
       options: const [
+        GlassOption(Icons.date_range_outlined, '۷ روز اخیر (رایگان)'),
         GlassOption(Icons.calendar_month_outlined, 'این ماه'),
         GlassOption(Icons.history, 'ماه گذشته'),
         GlassOption(Icons.date_range_outlined, '۳ ماه اخیر'),
@@ -54,6 +57,28 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
       ],
     );
     if (i == null || !mounted) return;
+
+    final requiresPlus = i != PdfRange.lastWeek.index;
+    if (requiresPlus &&
+        !NoxaPlusAccess.instance.canUse(
+          NoxaPlusFeature.extendedPdfReports,
+        )) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NoxaPlusScreen(
+            requestedFeature: switch (PdfRange.values[i]) {
+              PdfRange.lastWeek => 'گزارش یک‌هفته‌ای PDF',
+              PdfRange.thisMonth => 'گزارش ماه جاری PDF',
+              PdfRange.lastMonth => 'گزارش ماه گذشته PDF',
+              PdfRange.last3Months => 'گزارش سه‌ماهه PDF',
+              PdfRange.all => 'گزارش کامل PDF',
+            },
+          ),
+        ),
+      );
+      return;
+    }
 
     showGlassSnack(context, 'در حال ساختن PDF…');
     try {
@@ -80,12 +105,56 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
       showGlassSnack(context, 'اول توی صفحه‌ی کارت‌ها، کارتت رو ذخیره کن');
       return;
     }
+    if (CardService.instance.getSmsSender().isEmpty) {
+      showGlassSnack(context, 'اول فرستنده‌ی پیامک بانکت رو توی صفحه‌ی کارت‌ها انتخاب کن');
+      return;
+    }
+
+    final smsAccess = NoxaPlusAccess.instance;
+    if (smsAccess.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
+        !smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const NoxaPlusScreen(
+            requestedFeature: 'خواندن خودکار پیامک بانکی',
+          ),
+        ),
+      );
+      return;
+    }
 
     final result = await SmsPermissionService.request();
     if (!mounted) return;
 
     switch (result) {
       case SmsPermissionResult.granted:
+        try {
+          await smsAccess.startTrialIfNeeded(
+            NoxaPlusFeature.bankSmsImport,
+          );
+        } catch (_) {
+          await SmsPermissionService.disable();
+          if (!mounted) return;
+          setState(() => _smsEnabled = false);
+          showGlassSnack(context, 'شروع دوره‌ی رایگان پیامک ناموفق بود');
+          return;
+        }
+        if (!mounted) return;
+        if (!smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
+          await SmsPermissionService.disable();
+          if (!mounted) return;
+          setState(() => _smsEnabled = false);
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const NoxaPlusScreen(
+                requestedFeature: 'خواندن خودکار پیامک بانکی',
+              ),
+            ),
+          );
+          return;
+        }
         setState(() => _smsEnabled = true);
         final n = await SmsSyncService.sync();
         if (!mounted) return;
@@ -177,7 +246,11 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
               title: 'خواندن خودکار پیامک',
               subtitle: _smsEnabled
                   ? 'فعال — تراکنش‌های بانکی خودکار ثبت می‌شن'
-                  : 'غیرفعال — برای فعال‌سازی روشن کن',
+                  : (NoxaPlusAccess.instance.trialDaysRemaining(
+                            NoxaPlusFeature.bankSmsImport,
+                          ) == 0
+                          ? 'دوره‌ی ۳۰ روزه تمام شده؛ برای ادامه Noxa Plus بگیر'
+                          : '۳۰ روز اول رایگان؛ بعد از آن با Noxa Plus'),
               value: _smsEnabled,
               onChanged: _toggleSms,
             ),

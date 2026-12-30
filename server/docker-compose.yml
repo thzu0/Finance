@@ -1,0 +1,40 @@
+services:
+  noxa-billing:
+    build: .
+    container_name: noxa-billing
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /data/noxa_billing.sqlite
+    volumes:
+      - noxa-billing-data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  noxa-billing-reconciler:
+    build: .
+    container_name: noxa-billing-reconciler
+    restart: unless-stopped
+    command: ["python", "-m", "app.scheduler"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /data/noxa_billing.sqlite
+      RECONCILE_INTERVAL_SECONDS: 3600
+    volumes:
+      - noxa-billing-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  noxa-billing-data:
+    name: noxa-billing-data

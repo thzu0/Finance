@@ -7,6 +7,7 @@ import 'package:finance/Screen/setting/app_setting.dart';
 import 'package:finance/Screen/setting/credit_card_screen.dart';
 import 'package:finance/Screen/setting/help_support_screen.dart';
 import 'package:finance/Screen/setting/notification_screen.dart';
+import 'package:finance/Screen/pages/noxa_plus_screen.dart';
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/services/avatar/avatar_service.dart';
 import 'package:finance/utils/form_widget.dart';
@@ -158,6 +159,19 @@ class _ProfilescreenState extends State<Profilescreen> {
   @override
   Widget build(BuildContext context) {
     final options = <_ProfileOption>[
+      _ProfileOption(
+        icon: Icons.workspace_premium_outlined,
+        title: 'Noxa Plus',
+        onTap: () {
+          Navigator.push(
+            context,
+            PageTransition(
+              type: PageTransitionType.fade,
+              child: const NoxaPlusScreen(),
+            ),
+          );
+        },
+      ),
       _ProfileOption(
         icon: Icons.shield_outlined,
         title: 'حساب کاربری و امنیت',

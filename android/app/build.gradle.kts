@@ -17,7 +17,12 @@ android {
 
     defaultConfig {
         applicationId = "com.example.finance"
-        minSdk = flutter.minSdkVersion
+        // iran_iap (Cafe Bazaar / Myket billing SDKs) requires Android API 24+.
+        minSdk = 24
+        manifestPlaceholders["marketApplicationId"] = "ir.mservices.market"
+        manifestPlaceholders["marketBindAddress"] =
+            "ir.mservices.market.InAppBillingService.BIND"
+        manifestPlaceholders["marketPermission"] = "ir.mservices.market.BILLING"
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName

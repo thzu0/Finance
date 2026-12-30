@@ -6,6 +6,8 @@ import 'package:finance/database/card_service.dart';
 import 'package:finance/database/database_provider.dart';
 
 import 'package:finance/Screen/setting/unparsed_sms_screen.dart';
+import 'package:finance/Screen/pages/noxa_plus_screen.dart';
+import 'package:finance/subscription/noxa_plus.dart';
 import 'package:finance/services/sms/sms_permission.dart';
 import 'package:finance/services/sms/sms_sync_service.dart';
 
@@ -316,11 +318,51 @@ class _CreditCardScreenState extends State<CreditCardScreen>
       return;
     }
 
+    final smsAccess = NoxaPlusAccess.instance;
+    if (smsAccess.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
+        !smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const NoxaPlusScreen(
+            requestedFeature: 'خواندن خودکار پیامک بانکی',
+          ),
+        ),
+      );
+      return;
+    }
+
     final result = await SmsPermissionService.request();
     if (!mounted) return;
 
     switch (result) {
       case SmsPermissionResult.granted:
+        try {
+          await smsAccess.startTrialIfNeeded(
+            NoxaPlusFeature.bankSmsImport,
+          );
+        } catch (_) {
+          await SmsPermissionService.disable();
+          if (!mounted) return;
+          setState(() => _smsEnabled = false);
+          showGlassSnack(context, 'شروع دوره‌ی رایگان پیامک ناموفق بود');
+          return;
+        }
+        if (!mounted) return;
+        if (!smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
+          await SmsPermissionService.disable();
+          if (!mounted) return;
+          setState(() => _smsEnabled = false);
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const NoxaPlusScreen(
+                requestedFeature: 'خواندن خودکار پیامک بانکی',
+              ),
+            ),
+          );
+          return;
+        }
         setState(() => _smsEnabled = true);
         final n = await SmsSyncService.sync();
         if (!mounted) return;
@@ -363,6 +405,26 @@ class _CreditCardScreenState extends State<CreditCardScreen>
   }
 
   Future<void> _pickSender() async {
+    try {
+      final smsAccess = NoxaPlusAccess.instance;
+      if (smsAccess.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
+          !smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const NoxaPlusScreen(
+              requestedFeature: 'خواندن خودکار پیامک بانکی',
+            ),
+          ),
+        );
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+      showGlassSnack(context, 'بررسی دوره‌ی رایگان پیامک ناموفق بود');
+      return;
+    }
+
     final found = await SmsSyncService.discoverSenders();
     if (!mounted) return;
     if (found == null) {

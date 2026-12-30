@@ -1,0 +1,15 @@
+# Server secrets and local deployment data
+.env
+.env.*
+!.env.example
+data/
+*.sqlite
+*.sqlite3
+*.db
+
+# Python runtime and tests
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/

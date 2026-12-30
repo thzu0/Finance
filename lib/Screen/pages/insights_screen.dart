@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:finance/Constans/constans.dart';
+import 'package:finance/Screen/pages/noxa_plus_screen.dart';
+import 'package:finance/subscription/noxa_plus.dart';
 
 import 'package:finance/database/app_setting.dart';
 import 'package:finance/database/database_provider.dart';
@@ -384,7 +386,40 @@ class _InsightsscreenState extends State<Insightsscreen> {
               return Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () {
+                  onTap: () async {
+                    final access = NoxaPlusAccess.instance;
+
+                    if (p == _Period.month) {
+                      await access.startTrialIfNeeded(
+                        NoxaPlusFeature.monthlyInsights,
+                      );
+                      if (!mounted) return;
+                      if (!access.canUse(NoxaPlusFeature.monthlyInsights)) {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const NoxaPlusScreen(
+                              requestedFeature: 'تحلیل ماهانه',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                    }
+
+                    if (p == _Period.year &&
+                        !access.canUse(NoxaPlusFeature.annualInsights)) {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const NoxaPlusScreen(
+                            requestedFeature: 'تحلیل سالانه',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+
                     _tooltipTimer?.cancel();
                     setState(() {
                       _period = p;

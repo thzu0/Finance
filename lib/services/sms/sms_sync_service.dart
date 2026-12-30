@@ -1,6 +1,8 @@
 import 'package:finance/database/app_setting.dart';
+import 'package:finance/subscription/noxa_plus.dart';
 import 'package:finance/database/card_service.dart';
 import 'package:finance/database/database_provider.dart';
+import 'package:finance/database/transaction_repository.dart';
 import 'package:finance/sms/bank_sms_parser.dart';
 import 'package:finance/sms/sms_parser.dart';
 import 'package:flutter/foundation.dart';
@@ -11,6 +13,7 @@ class SmsSyncService {
   SmsSyncService._();
 
   static bool _running = false;
+
 
   static bool isAtOrAfterCursor(DateTime? date, int cursor) {
     return date != null && date.millisecondsSinceEpoch >= cursor;
@@ -38,9 +41,21 @@ class SmsSyncService {
   /// فرستنده‌هایی که در اینباکس پیامک تراکنشی دارند، به ترتیب تعداد.
   /// null یعنی دسترسی پیامک داده نشد.
   static Future<List<({String address, int count})>?> discoverSenders() async {
+    final access = NoxaPlusAccess.instance;
+    if (access.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
+        !access.canUse(NoxaPlusFeature.bankSmsImport)) {
+      throw StateError('Noxa Plus is required after the bank SMS trial expires.');
+    }
+
     if (!await Permission.sms.isGranted &&
         !(await Permission.sms.request()).isGranted) {
       return null;
+    }
+
+    // The free period starts only after SMS permission is actually granted.
+    await access.startTrialIfNeeded(NoxaPlusFeature.bankSmsImport);
+    if (!access.canUse(NoxaPlusFeature.bankSmsImport)) {
+      throw StateError('Noxa Plus is required after the bank SMS trial expires.');
     }
 
     final messages = await SmsQuery().querySms(count: 1000);
@@ -86,11 +101,26 @@ class SmsSyncService {
       final cards = CardService.instance;
 
       if (!cards.hasCard() || !cards.isSmsParsingEnabled()) return 0;
-      if (!await Permission.sms.isGranted) return 0;
 
       final sender = cards.getSmsSender();
-
       if (sender.isEmpty) return 0;
+
+      final smsAccess = NoxaPlusAccess.instance;
+      if (smsAccess.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
+          !smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
+        await freezeBalanceOffset();
+        await cards.setSmsParsing(false);
+        return 0;
+      }
+
+      // Do not start the first-use trial while Android SMS permission is absent.
+      if (!await Permission.sms.isGranted) return 0;
+      await smsAccess.startTrialIfNeeded(NoxaPlusFeature.bankSmsImport);
+      if (!smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
+        await freezeBalanceOffset();
+        await cards.setSmsParsing(false);
+        return 0;
+      }
 
       final last4 = cards.getSmsAccountLast4();
 
