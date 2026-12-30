@@ -101,15 +101,23 @@ class SmsSyncService {
       final cards = CardService.instance;
 
       if (!cards.hasCard() || !cards.isSmsParsingEnabled()) return 0;
-      await NoxaPlusAccess.instance.startTrialIfNeeded(
-        NoxaPlusFeature.bankSmsImport,
-      );
-      if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
+
+      final smsAccess = NoxaPlusAccess.instance;
+      if (smsAccess.hasTrialStarted(NoxaPlusFeature.bankSmsImport) &&
+          !smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
         await freezeBalanceOffset();
         await cards.setSmsParsing(false);
         return 0;
       }
+
+      // Do not start the first-use trial while Android SMS permission is absent.
       if (!await Permission.sms.isGranted) return 0;
+      await smsAccess.startTrialIfNeeded(NoxaPlusFeature.bankSmsImport);
+      if (!smsAccess.canUse(NoxaPlusFeature.bankSmsImport)) {
+        await freezeBalanceOffset();
+        await cards.setSmsParsing(false);
+        return 0;
+      }
 
       final sender = cards.getSmsSender();
 
