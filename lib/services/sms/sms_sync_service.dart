@@ -1,4 +1,5 @@
 import 'package:finance/database/app_setting.dart';
+import 'package:finance/subscription/noxa_plus.dart';
 import 'package:finance/database/card_service.dart';
 import 'package:finance/database/database_provider.dart';
 import 'package:finance/sms/bank_sms_parser.dart';
@@ -7,10 +8,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_sms_inbox/flutter_sms_inbox.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+class _SmsFeatureLocked implements Exception {}
+
 class SmsSyncService {
   SmsSyncService._();
 
   static bool _running = false;
+
 
   static bool isAtOrAfterCursor(DateTime? date, int cursor) {
     return date != null && date.millisecondsSinceEpoch >= cursor;
@@ -38,6 +42,12 @@ class SmsSyncService {
   /// فرستنده‌هایی که در اینباکس پیامک تراکنشی دارند، به ترتیب تعداد.
   /// null یعنی دسترسی پیامک داده نشد.
   static Future<List<({String address, int count})>?> discoverSenders() async {
+    await NoxaPlusAccess.instance.startTrialIfNeeded(
+      NoxaPlusFeature.bankSmsImport,
+    );
+    if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
+      throw StateError('Noxa Plus is required after the bank SMS trial expires.');
+    }
     if (!await Permission.sms.isGranted &&
         !(await Permission.sms.request()).isGranted) {
       return null;
@@ -86,6 +96,12 @@ class SmsSyncService {
       final cards = CardService.instance;
 
       if (!cards.hasCard() || !cards.isSmsParsingEnabled()) return 0;
+      await NoxaPlusAccess.instance.startTrialIfNeeded(
+        NoxaPlusFeature.bankSmsImport,
+      );
+      if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
+        return 0;
+      }
       if (!await Permission.sms.isGranted) return 0;
 
       final sender = cards.getSmsSender();

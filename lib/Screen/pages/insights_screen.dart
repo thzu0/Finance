@@ -386,12 +386,30 @@ class _InsightsscreenState extends State<Insightsscreen> {
               return Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () {
+                  onTap: () async {
+                    final access = NoxaPlusAccess.instance;
+
+                    if (p == _Period.month) {
+                      await access.startTrialIfNeeded(
+                        NoxaPlusFeature.monthlyInsights,
+                      );
+                      if (!mounted) return;
+                      if (!access.canUse(NoxaPlusFeature.monthlyInsights)) {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const NoxaPlusScreen(
+                              requestedFeature: 'تحلیل ماهانه',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                    }
+
                     if (p == _Period.year &&
-                        !NoxaPlusAccess.instance.canUse(
-                          NoxaPlusFeature.annualInsights,
-                        )) {
-                      Navigator.push(
+                        !access.canUse(NoxaPlusFeature.annualInsights)) {
+                      await Navigator.push(
                         context,
                         MaterialPageRoute(
                           builder: (_) => const NoxaPlusScreen(

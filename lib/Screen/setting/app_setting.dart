@@ -49,6 +49,7 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
       context,
       title: 'بازه‌ی گزارش',
       options: const [
+        GlassOption(Icons.date_range_outlined, '۷ روز اخیر (رایگان)'),
         GlassOption(Icons.calendar_month_outlined, 'این ماه'),
         GlassOption(Icons.history, 'ماه گذشته'),
         GlassOption(Icons.date_range_outlined, '۳ ماه اخیر'),
@@ -57,8 +58,7 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
     );
     if (i == null || !mounted) return;
 
-    final requiresPlus = i == PdfRange.last3Months.index ||
-        i == PdfRange.all.index;
+    final requiresPlus = i != PdfRange.lastWeek.index;
     if (requiresPlus &&
         !NoxaPlusAccess.instance.canUse(
           NoxaPlusFeature.extendedPdfReports,
@@ -67,9 +67,13 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
         context,
         MaterialPageRoute(
           builder: (_) => NoxaPlusScreen(
-            requestedFeature: i == PdfRange.last3Months.index
-                ? 'گزارش سه‌ماهه PDF'
-                : 'گزارش کامل PDF',
+            requestedFeature: switch (PdfRange.values[i]) {
+              PdfRange.lastWeek => 'گزارش یک‌هفته‌ای PDF',
+              PdfRange.thisMonth => 'گزارش ماه جاری PDF',
+              PdfRange.lastMonth => 'گزارش ماه گذشته PDF',
+              PdfRange.last3Months => 'گزارش سه‌ماهه PDF',
+              PdfRange.all => 'گزارش کامل PDF',
+            },
           ),
         ),
       );
@@ -99,6 +103,21 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
 
     if (!CardService.instance.hasCard()) {
       showGlassSnack(context, 'اول توی صفحه‌ی کارت‌ها، کارتت رو ذخیره کن');
+      return;
+    }
+
+    await NoxaPlusAccess.instance.startTrialIfNeeded(
+      NoxaPlusFeature.bankSmsImport,
+    );
+    if (!NoxaPlusAccess.instance.canUse(NoxaPlusFeature.bankSmsImport)) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const NoxaPlusScreen(
+            requestedFeature: 'خواندن خودکار پیامک بانکی',
+          ),
+        ),
+      );
       return;
     }
 
@@ -198,7 +217,7 @@ class _AppsettingsscreenState extends State<Appsettingsscreen> {
               title: 'خواندن خودکار پیامک',
               subtitle: _smsEnabled
                   ? 'فعال — تراکنش‌های بانکی خودکار ثبت می‌شن'
-                  : 'غیرفعال — برای فعال‌سازی روشن کن',
+                  : '۳۰ روز اول رایگان؛ بعد از آن با Noxa Plus',
               value: _smsEnabled,
               onChanged: _toggleSms,
             ),
