@@ -111,16 +111,18 @@ For installations that must be reconciled while users are not opening the app,
 run a scheduled job that calls `POST /v1/billing/refresh` for known installation
 IDs or add a server-side reconciliation worker before a large-scale launch.
 
-Run periodic renewal reconciliation inside the deployed container, for example
-hourly with your host scheduler:
+The Compose stack includes a dedicated `noxa-billing-reconciler` worker. It
+revalidates every saved receipt hourly, even when users have not opened the app.
+Change `RECONCILE_INTERVAL_SECONDS` in the Compose configuration to adjust the
+interval (the worker enforces a five-minute minimum). You can also trigger a
+manual pass:
 
 ```bash
-docker compose exec -T noxa-billing python -m app.reconcile
+docker compose exec -T noxa-billing-reconciler python -m app.reconcile
 ```
 
-This revalidates stored tokens even when a user has not opened the app. A store
-outage does not extend an expiry; the last known verified expiry remains the
-hard access limit.
+A store outage does not extend an expiry; the last known verified expiry remains
+the hard access limit.
 
 ## Before launch
 

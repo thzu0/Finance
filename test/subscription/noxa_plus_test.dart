@@ -13,7 +13,7 @@ class _FakeEntitlementProvider implements NoxaPlusEntitlementProvider {
 void main() {
   group('NoxaPlusEntitlement', () {
     test('only grants access while the server-reported expiry is in future', () {
-      final expiry = DateTime(2027, 1, 1);
+      final expiry = DateTime(2099, 1, 1);
       final active = NoxaPlusEntitlement(
         active: true,
         expiresAt: expiry,
@@ -41,7 +41,7 @@ void main() {
         'hasPlus': true,
         'productId': 'noxa_plus_yearly',
         'store': 'bazaar',
-        'expiresAt': '2027-12-01T10:00:00Z',
+        'expiresAt': '2099-12-01T10:00:00Z',
         'autoRenewing': true,
         'checkedAt': '2026-12-30T10:00:00Z',
       });
