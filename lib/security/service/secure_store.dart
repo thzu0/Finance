@@ -48,6 +48,8 @@ class SecureStore implements PinStorage {
     _databaseKey,
     'pin_failed_attempts',
     'pin_locked_until_ms',
+    'noxa_trial_bank_sms_started_at_ms',
+    'noxa_trial_monthly_insights_started_at_ms',
   ];
 
   final Map<String, String> _cache = {};
@@ -139,7 +141,13 @@ class SecureStore implements PinStorage {
     await load();
 
     for (final key in keys) {
-      if (key == _databaseKey) continue;
+      // Feature trial timestamps survive a user-data reset so the free
+      // trial cannot be restarted by clearing the app's local profile.
+      if (key == _databaseKey ||
+          key == 'noxa_trial_bank_sms_started_at_ms' ||
+          key == 'noxa_trial_monthly_insights_started_at_ms') {
+        continue;
+      }
 
       await remove(key);
     }
