@@ -27,10 +27,28 @@ class NoxaPlusBillingService {
   String get storeName => _storeName;
 
   Future<void> initialize() {
-    return _initializeFuture ??= _initializeOnce().catchError((Object error) {
-      _initializeFuture = null;
-      throw error;
+    if (_client?.isInitialized == true) return Future<void>.value();
+
+    final inFlight = _initializeFuture;
+    if (inFlight != null) return inFlight;
+
+    final operation = _client == null
+        ? _initializeOnce()
+        : _reconnectExistingClient();
+
+    late final Future<void> shared;
+    shared = operation.whenComplete(() {
+      if (identical(_initializeFuture, shared)) {
+        _initializeFuture = null;
+      }
     });
+    _initializeFuture = shared;
+    return shared;
+  }
+
+  Future<void> _reconnectExistingClient() async {
+    await _client!.initialize();
+    await NoxaPlusAccess.instance.refresh();
   }
 
   Future<void> _initializeOnce() async {
